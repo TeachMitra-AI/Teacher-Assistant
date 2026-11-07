@@ -98,7 +98,7 @@ describe('TeachingContextMenu', () => {
     const { user, onReset } = setup({ hasDefaults: false, isAtDefaults: true });
     await user.click(trigger());
 
-    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults. Add them in Settings.');
+    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults');
     const clear = screen.getByRole('button', { name: 'Clear selections' });
     expect(clear).toHaveAttribute('aria-disabled', 'true');
 

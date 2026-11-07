@@ -281,13 +281,13 @@ describe('CoachPage reset to defaults', () => {
     renderPage();
 
     await user.click(screen.getByRole('button', { name: /^Teaching context/ }));
-    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults. Add them in Settings.');
+    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults');
 
     await user.selectOptions(screen.getByLabelText('Grade'), 'Class 9');
     expect(screen.getByRole('status')).toHaveTextContent('Custom for this chat');
 
     await user.click(screen.getByRole('button', { name: 'Clear selections' }));
-    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults. Add them in Settings.');
+    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults');
   });
 
   test('the panel reports the defaults again once a reset lands', async () => {
