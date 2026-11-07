@@ -14,10 +14,13 @@ interface TeachingContextMenuProps {
   onLanguageChange: (value: string) => void;
   context: QueryContext;
   onContextChange: (key: keyof QueryContext, value: string) => void;
+  hasDefaults: boolean;
+  isAtDefaults: boolean;
+  onReset: () => void;
 }
 
 export default function TeachingContextMenu({
-  language, onLanguageChange, context, onContextChange,
+  language, onLanguageChange, context, onContextChange, hasDefaults, isAtDefaults, onReset,
 }: TeachingContextMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -25,6 +28,10 @@ export default function TeachingContextMenu({
 
   // Language isn't counted: it always has a value (English by default), so it can't tell "set" from "unset".
   const activeCount = [context.grade, context.subject, context.classroomType, context.issueType].filter(Boolean).length;
+
+  // Always changes when a reset lands, so the status region has something to announce.
+  let resetStatus = 'Custom for this chat';
+  if (isAtDefaults) resetStatus = hasDefaults ? 'Using your defaults' : 'No saved defaults. Add them in Settings.';
 
   return (
     <div className="context-menu" ref={ref}>
@@ -89,6 +96,20 @@ export default function TeachingContextMenu({
               {ISSUE_TYPES.map((i) => <option key={i} value={i}>{i}</option>)}
             </select>
           </label>
+
+          <div className="context-menu-divider" role="separator" />
+          <div className="context-menu-footer">
+            <span className="context-menu-status" role="status">{resetStatus}</span>
+            {/* aria-disabled, not disabled: a real disabled button would drop keyboard focus the moment a reset succeeds. */}
+            <button
+              type="button"
+              className="btn-text context-menu-reset"
+              aria-disabled={isAtDefaults}
+              onClick={isAtDefaults ? undefined : onReset}
+            >
+              {hasDefaults ? 'Reset to my defaults' : 'Clear selections'}
+            </button>
+          </div>
         </div>
       )}
     </div>
