@@ -1935,6 +1935,11 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   right: 0;
   min-width: 240px;
   max-width: min(300px, calc(100vw - 2rem));
+  /* Scrolls inside itself: .coach-shell hides overflow, and page scroll can't reach a panel pinned to the sticky .topbar. */
+  max-height: calc(100vh - 5rem); /* fallback */
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1946,8 +1951,16 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   z-index: 150;
 }
 .context-menu-close { position: absolute; top: 0.3rem; right: 0.3rem; width: 26px; height: 26px; }
-.context-menu-divider { height: 1px; background: var(--border); border: none; margin: 0.1rem 0; }
+/* flex-shrink: 0 because an empty 1px item would otherwise collapse to nothing once the panel's max-height applies. */
+.context-menu-divider { flex-shrink: 0; height: 1px; background: var(--border); border: none; margin: 0.1rem 0; }
 .context-menu-section-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.context-menu-footer { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; }
+.context-menu-status { font-size: 0.78rem; color: var(--text-muted); }
+/* The negative margin lines the label up with the fields while keeping the button's own padding as its hover and tap area. */
+.context-menu-reset { margin-left: -0.5rem; padding: 0.35rem 0.5rem; font-size: 0.85rem; font-weight: 600; color: var(--text); }
+/* :hover is listed too, to outrank .btn-text's hover rule, which only excludes a real :disabled. */
+.context-menu-reset[aria-disabled='true'],
+.context-menu-reset[aria-disabled='true']:hover { background: transparent; color: var(--text-muted); opacity: 0.6; cursor: not-allowed; }
 
 .composer { width: 100%; }
 .composer-box {
@@ -4699,6 +4712,12 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   }
   /* 40px, not 44px: any larger and the tap area overlaps the Grade select below it. */
   .context-menu-close { top: 0; right: 0; width: 40px; height: 40px; }
+  .context-menu-reset { min-height: 44px; }
+  /* Stops above the fixed .bottom-nav, which only shows at this width. */
+  .context-menu-popover {
+    max-height: calc(100vh - var(--bottomnav-h) - 4rem); /* fallback */
+    max-height: calc(100dvh - var(--bottomnav-h) - env(safe-area-inset-bottom) - 4rem);
+  }
 }
 .generator-fieldset { border: none; padding: 0; margin: 0 0 1.1rem; }
 .generator-fieldset .ws-label { margin-bottom: 0.5rem; }

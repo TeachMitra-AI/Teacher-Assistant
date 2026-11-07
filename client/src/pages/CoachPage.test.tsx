@@ -26,7 +26,13 @@ vi.mock('../onboarding', () => ({ useOnboarding: () => ({ introReopened: false, 
 vi.mock('../hooks/useOnboardingTip', () => ({ useOnboardingTip: () => ({ visible: false, dismiss: vi.fn() }) }));
 vi.mock('../components/TopBar', () => ({ default: ({ extraControl }: { extraControl?: ReactNode }) => <div>{extraControl}</div> }));
 vi.mock('../components/WelcomeScreen', () => ({ default: () => null }));
-vi.mock('../components/MessageList', () => ({ default: () => null }));
+vi.mock('../components/MessageList', () => ({
+  default: <T extends { id: string; query: string }>({ turns, onRetry }: { turns: T[]; onRetry: (turn: T) => void }) => (
+    <div>
+      {turns.map((turn) => <button type="button" key={turn.id} onClick={() => onRetry(turn)}>Retry {turn.query}</button>)}
+    </div>
+  ),
+}));
 vi.mock('../components/ChatSearchOverlay', () => ({ default: () => null }));
 vi.mock('../components/Sidebar', () => ({
   default: ({ items, onNewChat, onSelect }: { items: HistoryItem[]; onNewChat: () => void; onSelect: (item: HistoryItem) => void }) => (
@@ -162,6 +168,154 @@ describe('CoachPage teaching context', () => {
     expect(body.language).toBe('bn');
     expect(body.conversationId).toBe('thread-1');
     expect(body.context).toEqual({ grade: 'Class 2', subject: 'English', classroomType: 'Mixed Ability', issueType: '' });
+  });
+});
+
+describe('CoachPage reset to defaults', () => {
+  const SAVED_CONTEXT = { grade: 'Class 5', subject: 'Science', classroomType: 'Multi-Grade', issueType: '' };
+
+  async function resetInPanel(user: ReturnType<typeof userEvent.setup>, name = 'Reset to my defaults') {
+    await user.click(screen.getByRole('button', { name: /^Teaching context/ }));
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Close teaching context' }));
+  }
+
+  function nonCoachWrites() {
+    return mockedApi.mock.calls.filter(([path, options]) => path !== '/coach' && (options as { method?: string } | undefined)?.method);
+  }
+
+  test('restores the saved language and context, clears Focus, and saves nothing', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await pickInPanel(user, 'Grade', 'Class 9');
+    await pickInPanel(user, 'Language', 'en');
+    await pickInPanel(user, 'Focus', 'Assessment');
+    await resetInPanel(user);
+    const body = await ask(user, 'First');
+
+    expect(body.language).toBe('hi');
+    expect(body.context).toEqual(SAVED_CONTEXT);
+    expect(nonCoachWrites()).toEqual([]);
+  });
+
+  test('applies to the next question in the same thread', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await pickInPanel(user, 'Grade', 'Class 9');
+    const first = await ask(user, 'First');
+    await resetInPanel(user);
+    const second = await ask(user, 'Second');
+
+    expect(second.context).toEqual(SAVED_CONTEXT);
+    expect(second.conversationId).toBe(first.conversationId);
+  });
+
+  test('a retry after a reset keeps the turn\'s own language and context', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await pickInPanel(user, 'Grade', 'Class 9');
+    await pickInPanel(user, 'Language', 'en');
+    const first = await ask(user, 'First');
+    await resetInPanel(user);
+
+    await user.click(screen.getByRole('button', { name: 'Retry First' }));
+    await waitFor(() => expect(coachBodies()).toHaveLength(2));
+    const retried = coachBodies()[1];
+
+    expect(retried.language).toBe('en');
+    expect(retried.context).toEqual({ ...SAVED_CONTEXT, grade: 'Class 9' });
+    expect(retried.conversationId).toBe(first.conversationId);
+
+    const next = await ask(user, 'Second');
+    expect(next.language).toBe('hi');
+    expect(next.context).toEqual(SAVED_CONTEXT);
+  });
+
+  test('a reopened chat stays the same thread after a reset', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Saved question' }));
+    await resetInPanel(user);
+    const body = await ask(user, 'Follow-up');
+
+    expect(body.conversationId).toBe('thread-1');
+    expect(body.language).toBe('hi');
+    expect(body.context).toEqual(SAVED_CONTEXT);
+  });
+
+  test('a field with no saved default goes back to Any', async () => {
+    mockUser.current.preferences = { onboarding: { seenWelcomeIntro: true }, defaultGrade: 'Class 5' };
+    const user = userEvent.setup();
+    renderPage();
+
+    await pickInPanel(user, 'Subject', 'Science');
+    await pickInPanel(user, 'Language', 'hi');
+    await resetInPanel(user);
+    const body = await ask(user, 'First');
+
+    expect(body.language).toBe('en');
+    expect(body.context).toEqual({ grade: 'Class 5', subject: '', classroomType: '', issueType: '' });
+  });
+
+  test('with no saved defaults, Clear selections returns to a blank context in English', async () => {
+    mockUser.current.preferences = { onboarding: { seenWelcomeIntro: true } };
+    const user = userEvent.setup();
+    renderPage();
+
+    await pickInPanel(user, 'Grade', 'Class 9');
+    await pickInPanel(user, 'Language', 'hi');
+    await resetInPanel(user, 'Clear selections');
+    const body = await ask(user, 'First');
+
+    expect(body.language).toBe('en');
+    expect(body.context).toEqual({ grade: '', subject: '', classroomType: '', issueType: '' });
+  });
+
+  test('with no saved defaults, the status changes when selections are cleared', async () => {
+    mockUser.current.preferences = { onboarding: { seenWelcomeIntro: true } };
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: /^Teaching context/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults. Add them in Settings.');
+
+    await user.selectOptions(screen.getByLabelText('Grade'), 'Class 9');
+    expect(screen.getByRole('status')).toHaveTextContent('Custom for this chat');
+
+    await user.click(screen.getByRole('button', { name: 'Clear selections' }));
+    expect(screen.getByRole('status')).toHaveTextContent('No saved defaults. Add them in Settings.');
+  });
+
+  test('the panel reports the defaults again once a reset lands', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: /^Teaching context/ }));
+    const reset = screen.getByRole('button', { name: 'Reset to my defaults' });
+    expect(reset).toHaveAttribute('aria-disabled', 'true');
+
+    await user.selectOptions(screen.getByLabelText('Grade'), 'Class 9');
+    expect(screen.getByRole('status')).toHaveTextContent('Custom for this chat');
+
+    await user.click(reset);
+    expect(screen.getByRole('status')).toHaveTextContent('Using your defaults');
+    expect(screen.getByLabelText('Grade')).toHaveValue('Class 5');
+    expect(reset).toHaveFocus();
+  });
+
+  test('leaves Classroom Mode on', async () => {
+    const user = userEvent.setup();
+    render(<PageWithRoutes />);
+
+    await user.click(screen.getByRole('button', { name: 'Classroom Mode' }));
+    await pickInPanel(user, 'Grade', 'Class 9');
+    await resetInPanel(user);
+
+    expect((await ask(user, 'First')).classroomMode).toBe(true);
   });
 });
 

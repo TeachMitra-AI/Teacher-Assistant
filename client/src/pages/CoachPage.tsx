@@ -505,6 +505,20 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
     setContext((c) => ({ ...c, [key]: value }));
   }
 
+  // Working state only: the saved preferences aren't touched, and sent turns keep their own snapshot. Unlike New chat, this also
+  // restores the language, and it leaves the thread alone.
+  const savedLanguage = prefs.defaultLanguage || 'en';
+  const savedContext = defaultContext(prefs);
+  const hasDefaults = Boolean(prefs.defaultLanguage || prefs.defaultGrade || prefs.defaultSubject || prefs.defaultClassroomType);
+  // `?? ''` because QueryContext's fields are optional, and an unset field counts as the blank default.
+  const isAtDefaults = language === savedLanguage
+    && (Object.keys(savedContext) as (keyof QueryContext)[]).every((key) => (context[key] ?? '') === savedContext[key]);
+
+  function resetTeachingContext() {
+    setLanguage(savedLanguage);
+    setContext(savedContext);
+  }
+
   const openConversationId = turns[0]?.response?.conversationId;
   const activeHistoryId = openConversationId ? history.find((h) => h.conversationId === openConversationId)?.id ?? null : null;
   const isEmpty = turns.length === 0;
@@ -594,7 +608,15 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
             isMobile={isMobile}
             showProfileMenu={false}
             extraControl={(
-              <TeachingContextMenu language={language} onLanguageChange={setLanguage} context={context} onContextChange={setCtx} />
+              <TeachingContextMenu
+                language={language}
+                onLanguageChange={setLanguage}
+                context={context}
+                onContextChange={setCtx}
+                hasDefaults={hasDefaults}
+                isAtDefaults={isAtDefaults}
+                onReset={resetTeachingContext}
+              />
             )}
           />
 
