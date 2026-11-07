@@ -31,7 +31,7 @@ export default function TeachingContextMenu({
 
   // Always changes when a reset lands, so the status region has something to announce.
   let resetStatus = 'Custom for this chat';
-  if (isAtDefaults) resetStatus = hasDefaults ? 'Using your defaults' : 'No saved defaults. Add them in Settings.';
+  if (isAtDefaults) resetStatus = hasDefaults ? 'Using your defaults' : 'No saved defaults';
 
   return (
     <div className="context-menu" ref={ref}>
