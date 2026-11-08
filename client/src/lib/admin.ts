@@ -12,6 +12,8 @@ export interface Paged<T> {
   limit: number;
 }
 
+export type LastLoginFilter = '24h' | '7d' | '30d' | 'inactive30' | 'never';
+
 export interface AdminUserQuery {
   page?: number;
   limit?: number;
@@ -19,6 +21,7 @@ export interface AdminUserQuery {
   role?: Role | '';
   status?: UserStatus | '';
   schoolId?: string;
+  lastLogin?: LastLoginFilter | '';
 }
 
 export interface AdminSchoolQuery {
@@ -62,6 +65,7 @@ export async function listAdminUsers(query: AdminUserQuery = {}): Promise<Paged<
     role: query.role,
     status: query.status,
     schoolId: query.schoolId,
+    lastLogin: query.lastLogin,
   });
   const data = await api<{ users: AdminUser[]; total?: number; page?: number; limit?: number }>(
     `/admin/users${qs}`

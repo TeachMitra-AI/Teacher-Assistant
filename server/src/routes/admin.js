@@ -33,6 +33,10 @@ function parseListQuery(query) {
   return { limit, page, skip: (page - 1) * limit, q };
 }
 
+// Rolling windows (not calendar days) so the last-login filter doesn't depend on a timezone.
+const LAST_LOGIN_DAYS = { '24h': 1, '7d': 7, '30d': 30 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 // `id` breaks ties on every paginated listing: createdAt isn't unique (a seed or bulk import shares a timestamp),
 // and an unstable sort duplicates or drops rows across page boundaries.
 const NEWEST_FIRST = [{ createdAt: 'desc' }, { id: 'desc' }];
@@ -216,6 +220,8 @@ function userDto(u) {
     school: u.school?.name,
     schoolCode: u.school?.code,
     lastLogin: u.lastLogin,
+    lastLoginLat: u.lastLoginLat,
+    lastLoginLng: u.lastLoginLng,
     createdAt: u.createdAt,
   };
 }
@@ -237,6 +243,16 @@ router.get('/users', authRequired, requireRole(...ADMIN_ROLES), asyncHandler(asy
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   if (status && USER_STATUSES.includes(status)) where.status = status;
 
+  // Last-login recency. Conditions go in an AND list so the search below can't overwrite an OR from here (or vice versa).
+  const and = [];
+  const lastLogin = typeof req.query.lastLogin === 'string' ? req.query.lastLogin : '';
+  if (lastLogin === 'never') and.push({ lastLogin: null });
+  else if (lastLogin === 'inactive30') {
+    and.push({ OR: [{ lastLogin: null }, { lastLogin: { lt: new Date(Date.now() - 30 * DAY_MS) } }] });
+  } else if (Object.hasOwn(LAST_LOGIN_DAYS, lastLogin)) {
+    and.push({ lastLogin: { gte: new Date(Date.now() - LAST_LOGIN_DAYS[lastLogin] * DAY_MS) } });
+  }
+
   // A super_admin (scope === null) may narrow to one school. For others the scope already pins the schools, so an
   // id outside it is ignored; a school_admin can't use this to read another school's users.
   const schoolId = typeof req.query.schoolId === 'string' ? req.query.schoolId : '';
@@ -245,8 +261,9 @@ router.get('/users', authRequired, requireRole(...ADMIN_ROLES), asyncHandler(asy
   if (q) {
     // Scan, not an index seek (see the note on GET /schools above) — bounded
     // by the caller's scope and by the page-size cap.
-    where.OR = [{ name: { contains: q } }, { email: { contains: q } }];
+    and.push({ OR: [{ name: { contains: q } }, { email: { contains: q } }] });
   }
+  if (and.length) where.AND = and;
 
   const [total, users] = await Promise.all([
     prisma.user.count({ where }),

@@ -11,6 +11,7 @@ import {
   takeLegacyRefreshToken,
 } from './api';
 import { shouldResyncAuthOnStorageEvent } from './lib/authStorageSync';
+import { getGrantedPosition } from './lib/geolocation';
 import type {
   AuthOutcome,
   AuthResponse,
@@ -135,7 +136,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Shared tail of every sign-in path (password and Google): store the session or return the non-success outcome.
   const authenticate = useCallback(async (path: string, body: unknown): Promise<AuthOutcome> => {
     try {
-      const res = await api<AuthResponseOrPicker>(path, { method: 'POST', body, auth: false });
+      // Sent only when the browser already allows location; never prompts (see getGrantedPosition).
+      const location = await getGrantedPosition();
+      const res = await api<AuthResponseOrPicker>(path, {
+        method: 'POST',
+        body: location ? { ...(body as object), location } : body,
+        auth: false,
+      });
       if (res.needsSchoolSelection) {
         return { kind: 'needs_school', schools: res.schools ?? [] };
       }

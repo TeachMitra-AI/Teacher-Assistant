@@ -130,11 +130,18 @@ const registerSchema = z.object({
   password: newPasswordField,
 });
 
+// Optional device position, sent only when the browser had already granted location permission.
+const loginLocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+}).strict();
+
 const loginSchema = z.object({
   email: emailField,
   password: existingPasswordField,
   // Only sent on the second attempt, after a needsSchoolSelection response.
   schoolId: z.string().trim().min(1).max(40).optional(),
+  location: loginLocationSchema.optional(),
 });
 
 // One wording for every "we won't say which part was wrong" outcome: unknown
@@ -296,7 +303,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: firstValidationMessage(parsed.error) });
   }
-  const { email, password, schoolId } = parsed.data;
+  const { email, password, schoolId, location } = parsed.data;
 
   const matches = await prisma.user.findMany({
     where: { email, ...(schoolId ? { schoolId } : {}) },
@@ -348,7 +355,13 @@ router.post('/login', asyncHandler(async (req, res) => {
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { failedLoginCount: 0, lockedUntil: null, lastLogin: new Date() },
+    data: {
+      failedLoginCount: 0,
+      lockedUntil: null,
+      lastLogin: new Date(),
+      lastLoginLat: location?.lat ?? null,
+      lastLoginLng: location?.lng ?? null,
+    },
   });
   await logAttendanceLoginIfEnabled(user);
 
@@ -370,6 +383,7 @@ const googleAuthSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   // Only sent on the second attempt, after a needsSchoolSelection response.
   schoolId: z.string().trim().min(1).max(40).optional(),
+  location: loginLocationSchema.optional(),
 });
 
 // POST /api/auth/google: Google sign-up and sign-in in one endpoint, branching on whether a schoolCode or signup
@@ -385,7 +399,7 @@ router.post('/google', asyncHandler(async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: firstValidationMessage(parsed.error) });
   }
-  const { idToken, schoolCode, signup, name, schoolId } = parsed.data;
+  const { idToken, schoolCode, signup, name, schoolId, location } = parsed.data;
 
   let identity;
   try {
@@ -468,7 +482,13 @@ router.post('/google', asyncHandler(async (req, res) => {
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { failedLoginCount: 0, lockedUntil: null, lastLogin: new Date() },
+    data: {
+      failedLoginCount: 0,
+      lockedUntil: null,
+      lastLogin: new Date(),
+      lastLoginLat: location?.lat ?? null,
+      lastLoginLng: location?.lng ?? null,
+    },
   });
   await logAttendanceLoginIfEnabled(user);
 

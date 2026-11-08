@@ -321,6 +321,8 @@ export interface AdminUser {
   school?: string;
   schoolCode?: string;
   lastLogin?: string | null;
+  lastLoginLat?: number | null;
+  lastLoginLng?: number | null;
   createdAt: string;
 }
 
