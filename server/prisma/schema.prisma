@@ -65,6 +65,10 @@ model User {
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
   lastLogin        DateTime?
+  // Where the last sign-in came from, only when the browser had already granted location permission (the client never
+  // prompts). A sign-in without a position resets both to null, so they always describe the sign-in lastLogin records.
+  lastLoginLat     Float?
+  lastLoginLng     Float?
   createdAt        DateTime  @default(now())
 
   queries                Query[]

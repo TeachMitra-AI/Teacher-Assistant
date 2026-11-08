@@ -63,3 +63,20 @@ export function requestCurrentPosition(options: PositionOptions): Promise<Geoloc
     navigator.geolocation.getCurrentPosition(resolve, reject, options);
   });
 }
+
+/**
+ * Best-effort position for the sign-in record: returns null unless location permission is ALREADY granted, so it never
+ * triggers a prompt, and swallows every failure so sign-in can't be blocked. Rounded to ~11 m to keep what's stored modest.
+ */
+export async function getGrantedPosition(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    if (!navigator.permissions?.query) return null;
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    if (status.state !== 'granted') return null;
+    const position = await requestCurrentPosition({ enableHighAccuracy: false, timeout: 3000, maximumAge: 600000 });
+    const round = (n: number) => Math.round(n * 10000) / 10000;
+    return { lat: round(position.coords.latitude), lng: round(position.coords.longitude) };
+  } catch {
+    return null;
+  }
+}

@@ -299,6 +299,30 @@ describe('Google sign-in', () => {
       expect(after.lastLogin.getTime()).toBeGreaterThan(older.getTime());
     });
 
+    test('a Google sign-in saves the device location, and a later one without it clears it', async () => {
+      const user = await registerAndApprove({ sub: 'goog-in-loc', email: 'goog-in-loc@example.com' });
+      const stored = () => prisma.user.findUnique({ where: { id: user.id } });
+
+      googleIdentity({ sub: 'goog-in-loc', email: 'goog-in-loc@example.com' });
+      const withLocation = await http
+        .post('/api/auth/google')
+        .send({ idToken: 'a'.repeat(40), location: { lat: 28.6139, lng: 77.209 } });
+      expect(withLocation.status).toBe(200);
+      expect(JSON.stringify(withLocation.body)).not.toContain('77.209');
+      expect(await stored()).toMatchObject({ lastLoginLat: 28.6139, lastLoginLng: 77.209 });
+
+      googleIdentity({ sub: 'goog-in-loc', email: 'goog-in-loc@example.com' });
+      const without = await http.post('/api/auth/google').send({ idToken: 'a'.repeat(40) });
+      expect(without.status).toBe(200);
+      expect(await stored()).toMatchObject({ lastLoginLat: null, lastLoginLng: null });
+    });
+
+    test('an out-of-range location is a 400 and never reaches Google', async () => {
+      const res = await http.post('/api/auth/google').send({ idToken: 'a'.repeat(40), location: { lat: 91, lng: 0 } });
+      expect(res.status).toBe(400);
+      expect(verifySpy).not.toHaveBeenCalled();
+    });
+
     test('the approval gate still blocks a Google account an admin has set to pending', async () => {
       googleIdentity({ sub: 'goog-pending-1', email: 'goog-pending@example.com' });
       await http.post('/api/auth/google').send({

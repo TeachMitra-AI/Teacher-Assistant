@@ -3109,6 +3109,11 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 .data-table th, .data-table td { text-align: left; padding: 0.65rem 0.8rem; border-bottom: 1px solid var(--border); }
 .data-table th { color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .data-table code { background: var(--surface-2); padding: 0.1rem 0.4rem; border-radius: 6px; }
+/* Manage → Users "Last login": the date and the time sit on two short lines so the column stays narrow, with the
+   sign-in location link (or a dash) on a smaller, muted line beneath them. */
+.last-login-cell { white-space: nowrap; }
+.last-login-place { margin-top: 0.2rem; font-size: 0.8rem; color: var(--text-muted); }
+.last-login-place a { color: var(--orange); }
 .data-table select {
   font-family: inherit;
   font-size: 0.88rem;

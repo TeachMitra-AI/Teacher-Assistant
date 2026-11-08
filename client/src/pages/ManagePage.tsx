@@ -17,6 +17,7 @@ import {
   listAdminSchools,
   listAdminUsers,
   listPendingUsers,
+  type LastLoginFilter,
 } from '../lib/admin';
 import { roleChangeConfirmation } from '../lib/roleChange';
 import { ROLE_LABELS } from '../config';
@@ -24,6 +25,14 @@ import type { AdminSchool, AdminUser, Role, UserStatus } from '../types';
 
 const ROLES: Role[] = ['teacher', 'school_admin', 'resource_person', 'super_admin'];
 const STATUSES: UserStatus[] = ['active', 'pending', 'rejected'];
+
+const LAST_LOGIN_OPTIONS: [LastLoginFilter, string][] = [
+  ['24h', 'Last 24 hours'],
+  ['7d', 'Last 7 days'],
+  ['30d', 'Last 30 days'],
+  ['inactive30', 'Inactive 30+ days'],
+  ['never', 'Never'],
+];
 
 const STATUS_LABELS: Record<UserStatus, string> = {
   active: 'Active',
@@ -42,14 +51,15 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
   // --- Users table: server-side search + role/status filters + pagination ---
   const [roleFilter, setRoleFilter] = useState<Role | ''>('');
   const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('');
+  const [lastLoginFilter, setLastLoginFilter] = useState<LastLoginFilter | ''>('');
 
   const fetchUsers = useCallback(
     ({ page, limit, q }: { page: number; limit: number; q: string }) =>
-      listAdminUsers({ page, limit, q, role: roleFilter, status: statusFilter }),
-    [roleFilter, statusFilter]
+      listAdminUsers({ page, limit, q, role: roleFilter, status: statusFilter, lastLogin: lastLoginFilter }),
+    [roleFilter, statusFilter, lastLoginFilter]
   );
   // Any change to this key resets the table to page 1 (see usePagedList).
-  const users = usePagedList<AdminUser>(fetchUsers, `${roleFilter}|${statusFilter}`);
+  const users = usePagedList<AdminUser>(fetchUsers, `${roleFilter}|${statusFilter}|${lastLoginFilter}`);
 
   // --- Pending queue ---
   const fetchPending = useCallback(
@@ -370,6 +380,17 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
                   {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
                 </select>
               </label>
+              <label className="table-filter">
+                <span>Last login</span>
+                <select
+                  value={lastLoginFilter}
+                  onChange={(e) => setLastLoginFilter(e.target.value as LastLoginFilter | '')}
+                  aria-label="Filter users by last login"
+                >
+                  <option value="">Any time</option>
+                  {LAST_LOGIN_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
             </div>
           </div>
 
@@ -424,7 +445,32 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
                         </button>
                       )}
                     </td>
-                    <td>{u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}</td>
+                    <td className="last-login-cell">
+                      {u.lastLogin ? (
+                        <>
+                          <div>{new Date(u.lastLogin).toLocaleDateString()}</div>
+                          <div>{new Date(u.lastLogin).toLocaleTimeString()}</div>
+                        </>
+                      ) : (
+                        <div>Never</div>
+                      )}
+                      {typeof u.lastLoginLat === 'number' && typeof u.lastLoginLng === 'number' ? (
+                        <div className="last-login-place">
+                          <a
+                            href={`https://www.google.com/maps?q=${u.lastLoginLat},${u.lastLoginLng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            View on map
+                          </a>
+                        </div>
+                      ) : (
+                        <div className="last-login-place">
+                          <span aria-hidden="true">—</span>
+                          <span className="visually-hidden">No location</span>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
