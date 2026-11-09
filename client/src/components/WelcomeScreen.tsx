@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import OnboardingIntro from './OnboardingIntro';
 import DailyHighlight from './DailyHighlight';
@@ -6,7 +6,8 @@ import DailyHighlight from './DailyHighlight';
 // import because noUnusedLocals makes an unused import a build error. Restore with the line below.
 // import { QUICK_ACTIONS, ADMIN_SHORTCUTS, SUPER_ADMIN_SHORTCUT } from '../config';
 import { QUICK_ACTIONS, ADMIN_SHORTCUTS } from '../config';
-import { getWelcomeGreeting, getDailyHighlight } from '../lib/welcome';
+import { api } from '../api';
+import { getWelcomeGreeting, getDailyHighlight, dateFromServerClock, type ServerClock } from '../lib/welcome';
 
 interface WelcomeScreenProps {
   name: string;
@@ -28,17 +29,33 @@ export default function WelcomeScreen({ name, isAdmin, showIntro, onDismissIntro
   // page itself is unaffected (reachable from the admin tabs).
   // const shortcuts = isSuperAdmin ? [...ADMIN_SHORTCUTS, SUPER_ADMIN_SHORTCUT] : ADMIN_SHORTCUTS;
   const shortcuts = ADMIN_SHORTCUTS;
-  // Computed once per mount (and when the name changes), so the greeting/highlight stay stable for the session (lib/welcome.ts).
-  const { greeting, subtitle } = useMemo(() => getWelcomeGreeting(name), [name]);
-  const highlight = useMemo(() => getDailyHighlight(), []);
+  // The date comes from the server (IST), never the device clock, so changing the device date can't show a festival early.
+  // Until it arrives (or if the request fails) the greeting and highlight are simply not shown.
+  const [today, setToday] = useState<Date | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api<ServerClock>('/calendar/today')
+      .then((clock) => {
+        if (!cancelled) setToday(dateFromServerClock(clock));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  // Computed once per fetch (and when the name changes), so the greeting/highlight stay stable for the session (lib/welcome.ts).
+  const welcome = useMemo(() => (today ? getWelcomeGreeting(name, today) : null), [name, today]);
+  const highlight = useMemo(() => (today ? getDailyHighlight(today) : null), [today]);
   return (
     <div className="welcome-screen">
-      <div className="welcome-hero">
-        <h1 className="welcome-title">{greeting}</h1>
-        <p className="welcome-subtitle">{subtitle}</p>
-      </div>
+      {welcome && (
+        <div className="welcome-hero">
+          <h1 className="welcome-title">{welcome.greeting}</h1>
+          <p className="welcome-subtitle">{welcome.subtitle}</p>
+        </div>
+      )}
 
-      <DailyHighlight highlight={highlight} />
+      {highlight && <DailyHighlight highlight={highlight} />}
 
       {showIntro && <OnboardingIntro isAdmin={isAdmin} onDismiss={onDismissIntro} />}
 

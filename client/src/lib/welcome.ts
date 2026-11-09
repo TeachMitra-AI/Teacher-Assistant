@@ -10,6 +10,21 @@ export { getSpecialDay } from './specialDays';
 export type { DailyFact } from './dailyContent';
 export { getDailyFact } from './dailyContent';
 
+/** Server IST wall clock, as returned by GET /api/calendar/today. */
+export interface ServerClock {
+  year: number;
+  month: number; // 1-12
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+// The lookups below read local-time fields (getMonth/getDate/getHours), so rebuild the server's IST wall-clock fields as a
+// local Date. The device clock and timezone then play no part in the greeting or festival.
+export function dateFromServerClock(clock: ServerClock): Date {
+  return new Date(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute);
+}
+
 export type GreetingPeriod = 'morning' | 'afternoon' | 'evening' | 'night';
 
 interface GreetingPeriodConfig {
