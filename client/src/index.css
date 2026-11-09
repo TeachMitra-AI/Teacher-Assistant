@@ -3110,8 +3110,10 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 .data-table th { color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .data-table code { background: var(--surface-2); padding: 0.1rem 0.4rem; border-radius: 6px; }
 /* Manage → Users "Last login": the date and the time sit on two short lines so the column stays narrow, with the
-   sign-in location link (or a dash) on a smaller, muted line beneath them. */
-.last-login-cell { white-space: nowrap; }
+   sign-in location link (or a dash) on a smaller, muted line beneath them. `position: relative` gives the absolutely
+   positioned .visually-hidden text a containing block inside .table-wrap, so the wrapper clips it and it can't widen
+   the page (which made phones zoom out). */
+.last-login-cell { position: relative; white-space: nowrap; }
 .last-login-place { margin-top: 0.2rem; font-size: 0.8rem; color: var(--text-muted); }
 .last-login-place a { color: var(--orange); }
 .data-table select {
@@ -3763,7 +3765,9 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
      container is a column, flex-grow applies to the VERTICAL axis, which
      stretched the search box into a tall empty panel. */
   .table-controls .library-search { flex: 0 0 auto; max-width: none; }
-  .table-filters { display: grid; grid-template-columns: 1fr 1fr; }
+  /* minmax(0, 1fr), not a bare 1fr: a bare 1fr can't shrink below its content, so a dropdown holding a long school name
+     widened the Support Inbox page past the phone screen. */
+  .table-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-pager { flex-direction: column; align-items: stretch; }
   .table-pager-nav { justify-content: space-between; }
 }
