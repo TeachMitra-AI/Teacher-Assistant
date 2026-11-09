@@ -18,6 +18,7 @@ const { parseIntEnv } = require('./lib/config');
 const { prisma } = require('./lib/db');
 const { sendAiError } = require('./lib/sendAiError');
 const { authRequired } = require('./middleware/auth');
+const { getIstNow } = require('./lib/istClock');
 const authRouter = require('./routes/auth');
 const dataRouter = require('./routes/queries');
 const adminRouter = require('./routes/admin');
@@ -548,6 +549,13 @@ const loginFailureLimiter = rateLimit({
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Server-side IST date/time for the Coach welcome greeting and festival highlight (see lib/istClock.js). Authenticated like
+// the rest of /api; no-store so a cached response can never pin the greeting to an earlier day.
+app.get('/api/calendar/today', authRequired, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(getIstNow());
 });
 
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/google', '/api/auth/forgot-password', '/api/auth/reset-password'], authLimiter);

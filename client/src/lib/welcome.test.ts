@@ -4,6 +4,7 @@ import {
   getSubtitle,
   getWelcomeGreeting,
   getDailyHighlight,
+  dateFromServerClock,
 } from './welcome';
 import { getSpecialDay, FIXED_SPECIAL_DAYS, YEAR_SPECIFIC_SPECIAL_DAYS } from './specialDays';
 import { getDailyFact, DAILY_FACTS } from './dailyContent';
@@ -15,6 +16,26 @@ function at(hour: number, minute = 0): Date {
 function on(month: number, day: number, hour = 9, year = 2026): Date {
   return new Date(year, month - 1, day, hour);
 }
+
+describe('dateFromServerClock', () => {
+  const clock = (month: number, day: number, hour: number, minute = 0) => ({ year: 2026, month, day, hour, minute });
+
+  test('Diwali 2026 is 8 November by the server clock and not 7 November', () => {
+    expect(getSpecialDay(dateFromServerClock(clock(11, 8, 9)))?.id).toBe('diwali-2026');
+    expect(getSpecialDay(dateFromServerClock(clock(11, 7, 9)))?.id).not.toBe('diwali-2026');
+  });
+
+  test('IST midnight boundary: 23:59 on 7 Nov is not Diwali, 00:00 on 8 Nov is', () => {
+    expect(getWelcomeGreeting('', dateFromServerClock(clock(11, 7, 23, 59))).subtitle).not.toBe('Happy Diwali! 🪔');
+    expect(getWelcomeGreeting('', dateFromServerClock(clock(11, 8, 0, 0))).subtitle).toBe('Happy Diwali! 🪔');
+    expect(getDailyHighlight(dateFromServerClock(clock(11, 8, 0, 0))).kind).toBe('special');
+  });
+
+  test('keeps the server hour for the greeting period', () => {
+    expect(getGreetingPeriod(dateFromServerClock(clock(11, 8, 4, 59)))).toBe('night');
+    expect(getGreetingPeriod(dateFromServerClock(clock(11, 8, 5, 0)))).toBe('morning');
+  });
+});
 
 describe('getGreetingPeriod', () => {
   test('early morning is night', () => {
