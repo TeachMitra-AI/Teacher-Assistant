@@ -215,30 +215,30 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
             </div>
 
             <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>Name</th><th>Code</th><th>District</th><th>Teachers</th></tr>
+              <table className="data-table data-table-stack" role="table">
+                <thead role="rowgroup">
+                  <tr role="row"><th role="columnheader">Name</th><th role="columnheader">Code</th><th role="columnheader">District</th><th role="columnheader">Teachers</th></tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {schools.loading && (
-                    <tr><td colSpan={4} className="table-empty">Loading…</td></tr>
+                    <tr role="row"><td role="cell" colSpan={4} className="table-empty">Loading…</td></tr>
                   )}
                   {!schools.loading && schools.error && (
-                    <tr><td colSpan={4} className="table-empty">{schools.error}</td></tr>
+                    <tr role="row"><td role="cell" colSpan={4} className="table-empty">{schools.error}</td></tr>
                   )}
                   {!schools.loading && !schools.error && schools.items.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="table-empty">
+                    <tr role="row">
+                      <td role="cell" colSpan={4} className="table-empty">
                         {schools.isFiltering ? 'No schools match your search.' : 'No schools yet.'}
                       </td>
                     </tr>
                   )}
                   {!schools.loading && !schools.error && schools.items.map((s) => (
-                    <tr key={s.id}>
-                      <td>{s.name}</td>
-                      <td><code>{s.code}</code></td>
-                      <td>{s.district || '—'}</td>
-                      <td>{s.users}</td>
+                    <tr role="row" key={s.id}>
+                      <td role="cell" data-label="Name">{s.name}</td>
+                      <td role="cell" data-label="Code"><code>{s.code}</code></td>
+                      <td role="cell" data-label="District">{s.district || '—'}</td>
+                      <td role="cell" data-label="Teachers">{s.users}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -278,23 +278,23 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Email</th><th>School</th><th>Requested</th>
-                  {canDecide && <th>Decision</th>}
+            <table className="data-table data-table-stack" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">Name</th><th role="columnheader">Email</th><th role="columnheader">School</th><th role="columnheader">Requested</th>
+                  {canDecide && <th role="columnheader">Decision</th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {pending.loading && (
-                  <tr><td colSpan={canDecide ? 5 : 4} className="table-empty">Loading…</td></tr>
+                  <tr role="row"><td role="cell" colSpan={canDecide ? 5 : 4} className="table-empty">Loading…</td></tr>
                 )}
                 {!pending.loading && pending.error && (
-                  <tr><td colSpan={canDecide ? 5 : 4} className="table-empty">{pending.error}</td></tr>
+                  <tr role="row"><td role="cell" colSpan={canDecide ? 5 : 4} className="table-empty">{pending.error}</td></tr>
                 )}
                 {!pending.loading && !pending.error && pending.items.length === 0 && (
-                  <tr>
-                    <td colSpan={canDecide ? 5 : 4} className="table-empty">
+                  <tr role="row">
+                    <td role="cell" colSpan={canDecide ? 5 : 4} className="table-empty">
                       {pending.isFiltering
                         ? 'No pending sign-ups match your search.'
                         : 'No sign-ups waiting for approval.'}
@@ -302,13 +302,13 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
                   </tr>
                 )}
                 {!pending.loading && !pending.error && pending.items.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.name}</td>
-                    <td>{u.email}</td>
-                    <td>{u.school || '—'}{u.schoolCode ? ` (${u.schoolCode})` : ''}</td>
-                    <td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                  <tr role="row" key={u.id}>
+                    <td role="cell" data-label="Name">{u.name}</td>
+                    <td role="cell" data-label="Email">{u.email}</td>
+                    <td role="cell" data-label="School">{u.school || '—'}{u.schoolCode ? ` (${u.schoolCode})` : ''}</td>
+                    <td role="cell" data-label="Requested">{new Date(u.createdAt).toLocaleDateString()}</td>
                     {canDecide && (
-                      <td>
+                      <td role="cell" data-label="Decision">
                         <button className="btn-primary" onClick={() => decide(u, 'approve')}>Approve</button>{' '}
                         <button className="btn-text" onClick={() => decide(u, 'reject')}>Reject</button>
                       </td>
@@ -374,31 +374,31 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr><th>Name</th><th>Email</th><th>School</th><th>Role</th><th>Status</th><th>Last login</th></tr>
+            <table className="data-table data-table-stack" role="table">
+              <thead role="rowgroup">
+                <tr role="row"><th role="columnheader">Name</th><th role="columnheader">Email</th><th role="columnheader">School</th><th role="columnheader">Role</th><th role="columnheader">Status</th><th role="columnheader">Last login</th></tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {users.loading && (
-                  <tr><td colSpan={6} className="table-empty">Loading…</td></tr>
+                  <tr role="row"><td role="cell" colSpan={6} className="table-empty">Loading…</td></tr>
                 )}
                 {!users.loading && users.error && (
-                  <tr><td colSpan={6} className="table-empty">{users.error}</td></tr>
+                  <tr role="row"><td role="cell" colSpan={6} className="table-empty">{users.error}</td></tr>
                 )}
                 {!users.loading && !users.error && users.items.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="table-empty">
+                  <tr role="row">
+                    <td role="cell" colSpan={6} className="table-empty">
                       {users.isFiltering ? 'No users match your search or filters.' : 'No users yet.'}
                     </td>
                   </tr>
                 )}
                 {!users.loading && !users.error && users.items.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.name}</td>
+                  <tr role="row" key={u.id}>
+                    <td role="cell" data-label="Name">{u.name}</td>
                     {/* Email is shown because `name` isn't unique within a school. */}
-                    <td>{u.email}</td>
-                    <td>{u.school || '—'}{u.schoolCode ? ` (${u.schoolCode})` : ''}</td>
-                    <td>
+                    <td role="cell" data-label="Email">{u.email}</td>
+                    <td role="cell" data-label="School">{u.school || '—'}{u.schoolCode ? ` (${u.schoolCode})` : ''}</td>
+                    <td role="cell" data-label="Role">
                       {isSuperAdmin ? (
                         <select
                           value={u.role}
@@ -411,7 +411,7 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
                         ROLE_LABELS[u.role]
                       )}
                     </td>
-                    <td>
+                    <td role="cell" data-label="Status">
                       <span className={`status-pill status-${u.status}`}>{STATUS_LABELS[u.status]}</span>
                       {canChangeStatus(u) && (
                         <button
@@ -424,7 +424,7 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
                         </button>
                       )}
                     </td>
-                    <td>{u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}</td>
+                    <td role="cell" data-label="Last login">{u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}</td>
                   </tr>
                 ))}
               </tbody>

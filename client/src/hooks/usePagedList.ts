@@ -41,7 +41,8 @@ export interface PagedList<T> {
 
 /**
  * @param fetcher  Called with the current page/search. Must be memoized by the caller (useCallback); it's a dependency of the fetch.
- * @param filterKey Serialized filter state (e.g. `${role}|${status}`). Any change resets to page 1, since page 7 of the
+ * @param filterKey Serialized filter state, pipe-joined (e.g. `${role}|${status}`); only separators means no filter is set.
+ *                 Any change resets to page 1, since page 7 of the
  *                 previous result set means nothing in the new one.
  */
 export function usePagedList<T>(
@@ -111,7 +112,8 @@ export function usePagedList<T>(
     error,
     search,
     setSearch,
-    isFiltering: debouncedSearch !== '' || filterKey !== '',
+    // The key is pipe-joined filter values, so with nothing selected it is only separators ("|||"): not a filter.
+    isFiltering: debouncedSearch !== '' || /[^|]/.test(filterKey),
     setPage,
     totalPages,
     rangeStart,

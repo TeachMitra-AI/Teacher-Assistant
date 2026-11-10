@@ -1605,6 +1605,7 @@ button { font-family: inherit; cursor: pointer; }
 .library-search:focus-within { border-color: var(--orange); }
 .library-search input {
   flex: 1;
+  min-width: 0;
   border: none;
   background: none;
   font-family: inherit;
@@ -3748,6 +3749,67 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   .table-filters { display: grid; grid-template-columns: 1fr 1fr; }
   .table-pager { flex-direction: column; align-items: stretch; }
   .table-pager-nav { justify-content: space-between; }
+  .table-filter, .table-filter select { min-width: 0; width: 100%; }
+  /* Date filters are unstyled native inputs with a wide intrinsic size; same sizing guard as the selects (sizing only). */
+  .table-filter input { min-width: 0; width: 100%; max-width: 100%; }
+}
+
+/* Support Inbox has six filters: on narrow phones stack them one per row instead of two per row. */
+@media (max-width: 480px) {
+  .table-filters-stack { grid-template-columns: 1fr; }
+}
+
+/* Admin → Manage on mobile: the three tables (marked `.data-table-stack`) become stacked cards, one labelled field per line
+   (labels come from each cell's `data-label`), so nothing scrolls sideways. Scoped to Manage so the Support, Bookings and
+   roster tables that share `.data-table` keep their scrolling wrapper. Desktop is untouched. */
+@media (max-width: 640px) {
+  .manage-section { padding: 1rem; }
+  .manage-section .school-form { grid-template-columns: 1fr; }
+
+  .data-table-stack, .data-table-stack tbody, .data-table-stack tr, .data-table-stack td { display: block; width: 100%; }
+  /* Visually hidden rather than display:none. Overriding `display` can make some browsers drop native table semantics, so
+     ManagePage.tsx sets explicit table/row/cell ARIA roles on these tables; that restoration is not verified on a real screen reader. */
+  .data-table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .data-table-stack tr {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.35rem 0.8rem;
+    margin-bottom: 0.7rem;
+  }
+  .data-table-stack td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.3rem 0.8rem;
+    padding: 0.45rem 0;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .data-table-stack td:last-child { border-bottom: none; }
+  .data-table-stack td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    margin-right: auto;
+    text-align: left;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+  }
+  .data-table-stack td.table-empty { display: block; text-align: center; border-bottom: none; padding: 1.5rem; }
+  .data-table-stack tr:has(> td.table-empty) { border: none; padding: 0; margin-bottom: 0; }
+  .data-table-stack select { max-width: 100%; }
 }
 
 /* ---- Settings ------------------------------------------------------------- */

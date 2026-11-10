@@ -109,7 +109,7 @@ export default function AdminSupportPage({ preferences }: { preferences: ReturnT
                 aria-label="Search support tickets"
               />
             </div>
-            <div className="table-filters">
+            <div className="table-filters table-filters-stack">
               <label className="table-filter">
                 <span>Status</span>
                 <select
