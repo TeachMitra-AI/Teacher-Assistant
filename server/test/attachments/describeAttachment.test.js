@@ -11,6 +11,7 @@ describe('describeAttachmentSet', () => {
 
   test('multiple images of the same kind', () => {
     expect(describeAttachmentSet(['image/jpeg', 'image/png', 'image/webp'])).toBe('3 images');
+    expect(describeAttachmentSet(['image/heic', 'image/heif'])).toBe('2 images');
   });
 
   test('a mix of images and a PDF joins with "and"', () => {
