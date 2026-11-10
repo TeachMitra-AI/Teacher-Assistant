@@ -99,6 +99,17 @@ describe('POST /api/auth/me/avatar — validation', () => {
     expect(res.body.code).toBe('UNSUPPORTED_FILE_TYPE');
   });
 
+  // HEIC is a valid attachment (the sniffer recognizes it) but not an avatar: the route's own allowlist is JPEG/PNG/WEBP only.
+  test('rejects a HEIC photo even though the byte-level sniffer recognizes it', async () => {
+    const heic = Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from('ftypheic', 'latin1'), Buffer.alloc(12)]);
+    const res = await request(app)
+      .post('/api/auth/me/avatar')
+      .set('Authorization', `Bearer ${teacherAToken}`)
+      .attach('photo', heic, { filename: 'photo.heic', contentType: 'image/heic' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('UNSUPPORTED_FILE_TYPE');
+  });
+
   // A PDF is a valid Coach attachment but never a valid avatar: the avatar route has a narrower allowlist than lib/fileValidation.js.
   test('rejects a PDF even though the byte-level sniffer recognizes it', async () => {
     const res = await request(app)

@@ -15,6 +15,13 @@ const WEBP_BYTES = Buffer.concat([
 ]);
 const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n', 'latin1');
 
+// ISO-BMFF header: 4-byte box size, "ftyp", 4-byte major brand, then padding.
+function isoBmff(brand) {
+  return Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from('ftyp' + brand, 'latin1'), Buffer.alloc(12)]);
+}
+const HEIC_BYTES = isoBmff('heic');
+const HEIF_BYTES = isoBmff('mif1');
+
 function pdfWithPages(count) {
   let body = '%PDF-1.4\n';
   for (let i = 0; i < count; i++) {
@@ -62,8 +69,35 @@ describe('fileValidation.sniffMimeType', () => {
     expect(sniffMimeType(Buffer.from([0xff, 0xd8]))).toBeNull();
   });
 
+  test.each(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis'])('recognizes the HEIC brand "%s" (iPhone photos)', (brand) => {
+    expect(sniffMimeType(isoBmff(brand))).toBe('image/heic');
+  });
+
+  test.each(['mif1', 'msf1'])('recognizes the HEIF brand "%s"', (brand) => {
+    expect(sniffMimeType(isoBmff(brand))).toBe('image/heif');
+  });
+
+  test.each(['mp41', 'isom', 'qt  ', 'avif', 'M4A '])('rejects a non-image ftyp container with brand "%s"', (brand) => {
+    expect(sniffMimeType(isoBmff(brand))).toBeNull();
+  });
+
+  test('rejects a truncated ftyp header', () => {
+    expect(sniffMimeType(HEIC_BYTES.subarray(0, 10))).toBeNull();
+  });
+
+  test('rejects bytes that merely contain "ftyp" elsewhere', () => {
+    expect(sniffMimeType(Buffer.concat([Buffer.from('xxxxxxxxxxxx'), HEIC_BYTES]))).toBeNull();
+  });
+
   test('every entry in ALLOWED_MIME_TYPES is reachable by sniffMimeType', () => {
-    const samples = { 'image/jpeg': JPEG_BYTES, 'image/png': PNG_BYTES, 'image/webp': WEBP_BYTES, 'application/pdf': PDF_BYTES };
+    const samples = {
+      'image/jpeg': JPEG_BYTES,
+      'image/png': PNG_BYTES,
+      'image/webp': WEBP_BYTES,
+      'image/heic': HEIC_BYTES,
+      'image/heif': HEIF_BYTES,
+      'application/pdf': PDF_BYTES,
+    };
     for (const mime of ALLOWED_MIME_TYPES) {
       expect(sniffMimeType(samples[mime])).toBe(mime);
     }
@@ -91,6 +125,17 @@ describe('fileValidation.validateAttachment', () => {
   test('accepts a valid JPEG within limits', () => {
     const result = validateAttachment(JPEG_BYTES, limits);
     expect(result).toEqual({ ok: true, mimeType: 'image/jpeg' });
+  });
+
+  test('accepts a valid HEIC and HEIF within limits', () => {
+    expect(validateAttachment(HEIC_BYTES, limits)).toEqual({ ok: true, mimeType: 'image/heic' });
+    expect(validateAttachment(HEIF_BYTES, limits)).toEqual({ ok: true, mimeType: 'image/heif' });
+  });
+
+  test('rejects an MP4 container as an unsupported type', () => {
+    const result = validateAttachment(isoBmff('mp41'), limits);
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('UNSUPPORTED_FILE_TYPE');
   });
 
   test('accepts a valid PDF within the page limit', () => {

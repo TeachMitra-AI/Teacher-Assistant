@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { attachmentKind, validateNewAttachments, type AttachmentKind } from '../lib/attachmentValidation';
+import { attachmentKind, effectiveMimeType, validateNewAttachments, type AttachmentKind } from '../lib/attachmentValidation';
 
 export interface SelectedAttachment {
   id: string;
   file: File;
   kind: AttachmentKind;
   // Object URL for the local file: the thumbnail in the composer and the source for the full-size preview (a PDF goes to the
-  // browser's viewer). Created for every kind, since a PDF needs one to be previewable. Costs only a handle and is revoked on
-  // remove/clear/unmount.
+  // browser's viewer). Created for every kind except HEIC/HEIF (null: most browsers can't render them, so the tray shows the
+  // kind icon), since a PDF needs one to be previewable. Costs only a handle and is revoked on remove/clear/unmount.
   previewUrl: string | null;
 }
 
@@ -47,13 +47,15 @@ export function useAttachments() {
 
       const newOnes: SelectedAttachment[] = [];
       for (const file of accepted) {
-        const kind = attachmentKind(file.type);
+        const mimeType = effectiveMimeType(file);
+        const kind = attachmentKind(mimeType);
         // Unreachable in practice (the mimeType was already checked against the same allowlist), but a file with no
         // recognized kind is skipped rather than asserted, since `.type` is browser-reported.
         if (!kind) continue;
         const id = newId();
-        const previewUrl = URL.createObjectURL(file);
-        previewUrlsRef.current.set(id, previewUrl);
+        // Most browsers can't render HEIC/HEIF, so a thumbnail would be a broken image; no object URL makes the tray show the kind icon.
+        const previewUrl = mimeType === 'image/heic' || mimeType === 'image/heif' ? null : URL.createObjectURL(file);
+        if (previewUrl) previewUrlsRef.current.set(id, previewUrl);
         newOnes.push({ id, file, kind, previewUrl });
       }
 

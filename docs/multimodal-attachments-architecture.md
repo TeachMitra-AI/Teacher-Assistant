@@ -28,7 +28,7 @@ are documented in `server/.env.example`.
 
 ## 1. What this is
 
-Lets a teacher attach one or more JPEG/PNG/WEBP images and/or PDFs to a Coach question — "Solve
+Lets a teacher attach one or more JPEG/PNG/WEBP/HEIC/HEIF images (HEIC/HEIF are iPhone photos) and/or PDFs to a Coach question — "Solve
 Question 5" over a photographed worksheet, "Explain these two pages together" over several photos,
 "Summarize this chapter" over a PDF. Voice and typed text needed no backend change (voice is
 transcribed client-side by the Web Speech API before it ever reaches the server); this feature adds
@@ -156,10 +156,15 @@ response.
 - **Magic-byte sniffing**, not the declared `Content-Type`. A client's declared MIME type is exactly
   as spoofable as any other client-supplied value; the only trustworthy signal is the actual leading
   bytes, checked against each format's published signature (JPEG `FFD8FF`, PNG's 8-byte signature,
-  WEBP's `RIFF`+`WEBP` tag pair, PDF's `%PDF-`). Covered by `server/test/lib/fileValidation.test.js`,
+  WEBP's `RIFF`+`WEBP` tag pair, PDF's `%PDF-`, and HEIC/HEIF's `ftyp` box with an image brand:
+  `heic`, `heix`, `hevc`, `hevx`, `heim`, `heis` or `mif1`, `msf1`; other `ftyp` containers such as
+  MP4 or AVIF stay rejected). Covered by `server/test/lib/fileValidation.test.js`,
   including a spoofed-extension case (real PNG bytes declared as `image/jpeg`).
-- **Hard allowlist** (JPEG/PNG/WEBP/PDF) — not env-configurable, unlike most tunables in this app;
-  widening it is a code change with its own review.
+- **Hard allowlist** (JPEG/PNG/WEBP/HEIC/HEIF/PDF) — not env-configurable, unlike most tunables in this app;
+  widening it is a code change with its own review. HEIC/HEIF bytes are forwarded to Gemini as-is, which
+  reads them natively: there is no server-side conversion, and the web client neither converts nor
+  previews them (the tray shows a file icon). The Test Generator's `generate-from-source` route uses
+  the same gate.
 - **Byte-size cap** (`ATTACHMENT_MAX_FILE_SIZE_MB`, default 8), per file, via both multer's own
   `limits.fileSize` and a second check inside the handler.
 - **PDF page-count estimate** (`ATTACHMENT_MAX_PDF_PAGES`, default 30), per file — a cheap

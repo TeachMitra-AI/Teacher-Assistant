@@ -113,7 +113,7 @@ export const MAX_QUERY_LENGTH = 500;
 // by sniffing bytes (server/src/lib/fileValidation.js) and is the real gate. These mirror its ALLOWED_MIME_TYPES and
 // ATTACHMENT_MAX_FILE_SIZE_MB defaults, with no drift guard since the size is env-configurable. Keep them in step.
 export const MAX_ATTACHMENT_SIZE_MB = 8;
-export const ALLOWED_ATTACHMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+export const ALLOWED_ATTACHMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 // Batch bounds, mirroring the server's ATTACHMENT_MAX_FILES / ATTACHMENT_MAX_TOTAL_SIZE_MB defaults
 // (docs/multimodal-attachments-architecture.md), so an over-large selection is rejected before uploading.
 export const MAX_ATTACHMENTS_COUNT = 5;
@@ -121,7 +121,7 @@ export const MAX_ATTACHMENTS_TOTAL_SIZE_MB = 15;
 // Attachment chips shown before collapsing the rest behind "+N more". UI only, not a server limit.
 export const ATTACHMENT_TRAY_VISIBLE_COUNT = 3;
 // The file input's `accept` hint for the OS picker; not validation.
-export const ATTACHMENT_ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf';
+export const ATTACHMENT_ACCEPT = '.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
 
 // Saved-resource types for the library and Save action, in display order.
 export const RESOURCE_TYPE_META: Record<ResourceType, { label: string; icon: LucideIcon }> = {
