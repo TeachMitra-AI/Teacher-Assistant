@@ -4,6 +4,7 @@ import {
 import { Bug, MessageCircle, Lightbulb, Send, X, ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '../auth';
 import { useToast } from './Toast';
+import { inertWhen } from '../hooks/useDialogFocus';
 import { ApiError } from '../api';
 import { createSupportTicket, captureAutoContext } from '../lib/support';
 import { BUG_CATEGORIES, FEEDBACK_CATEGORIES, MAX_SUPPORT_DESCRIPTION_LENGTH, SUPPORT_WHATSAPP_NUMBER } from '../config';
@@ -80,7 +81,8 @@ export function HelpSupportProvider({ children }: { children: ReactNode }) {
   return (
     <HelpSupportContext.Provider value={value}>
       {children}
-      <div className={`help-overlay${open ? ' show' : ''}`} onClick={close} aria-hidden={!open}>
+      {/* inert while closed: opacity:0 alone left its buttons tabbable and readable by screen readers. */}
+      <div className={`help-overlay${open ? ' show' : ''}`} onClick={close} aria-hidden={!open} {...inertWhen(!open)}>
         <div className="help-sheet" role="dialog" aria-modal="true" aria-label="Help &amp; Support" onClick={(e) => e.stopPropagation()}>
           {view === 'menu' && <MenuView onClose={close} onPick={setView} />}
           {view === 'bug' && (

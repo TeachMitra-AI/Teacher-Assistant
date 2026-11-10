@@ -95,8 +95,10 @@ h1, h2, h3 { margin: 0 0 0.5rem; line-height: 1.25; }
 button { font-family: inherit; cursor: pointer; }
 
 /* ---- Buttons -------------------------------------------------------------- */
+/* White label text, so the gradient uses the deep brand pair (5:1 with white, WCAG AA) rather than the bright --orange/--amber,
+   which measure only 2.3-2.8:1. Same pair as the announcement bar and closing CTA band. */
 .btn-primary {
-  background: linear-gradient(135deg, var(--orange), var(--amber));
+  background: linear-gradient(135deg, var(--brand-deep-a), var(--brand-deep-b));
   color: #fff;
   border: none;
   border-radius: var(--radius-sm);
@@ -2775,17 +2777,18 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  box-shadow: 0 8px 20px rgba(255, 107, 53, 0.28);
+  /* Glow in the deep brand orange (--brand-deep-a) the button is now filled with, not the bright --orange it used to be. */
+  box-shadow: 0 8px 20px rgba(194, 65, 12, 0.28);
 }
-.auth-submit:hover:not(:disabled) { box-shadow: 0 10px 24px rgba(255, 107, 53, 0.34); }
+.auth-submit:hover:not(:disabled) { box-shadow: 0 10px 24px rgba(194, 65, 12, 0.34); }
 .auth-submit:disabled { box-shadow: none; }
 /* .btn-primary has no focus-visible style of its own, so on the orange
    gradient the browser's default thin dark outline barely reads. This gives
    keyboard users the same clear ring every other interactive control here has. */
 .auth-submit:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 [data-theme='dark'] .auth-submit:focus-visible { outline-color: #fff; }
-[data-theme='dark'] .auth-submit { box-shadow: 0 8px 20px rgba(255, 107, 53, 0.2); }
-[data-theme='dark'] .auth-submit:hover:not(:disabled) { box-shadow: 0 10px 24px rgba(255, 107, 53, 0.26); }
+[data-theme='dark'] .auth-submit { box-shadow: 0 8px 20px rgba(194, 65, 12, 0.2); }
+[data-theme='dark'] .auth-submit:hover:not(:disabled) { box-shadow: 0 10px 24px rgba(194, 65, 12, 0.26); }
 
 .auth-back { display: inline-flex; align-items: center; gap: 0.4rem; align-self: flex-start; }
 .auth-back-link { display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: middle; }
@@ -2914,6 +2917,8 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 .auth-modal-sheet::-webkit-scrollbar { display: none; }
 .auth-modal-overlay.show .auth-modal-sheet { transform: translateY(0); }
 .auth-modal-close { position: absolute; top: 0.8rem; right: 0.8rem; z-index: 1; }
+/* The sheet takes focus when it opens (so the dialog is announced); it's a container, not a control, so no ring. */
+.auth-modal-sheet:focus { outline: none; }
 /* Scroll cue: a fade with a chevron pinned to the sheet's bottom edge while content remains below (toggled by .has-more, set from
    AuthModal). Sticky with a negative margin so it overlays the last rows without taking up layout space. */
 .auth-scroll-cue {
@@ -6168,6 +6173,11 @@ html:has(.home-page) { scroll-behavior: smooth; }
   gap: 0.25rem;
   padding: 0.5rem 1.5rem 1.25rem;
   border-top: 1px solid var(--border);
+  /* The menu sits inside the sticky header bar, so on a short viewport it can't be scrolled to; it scrolls itself instead. */
+  max-height: calc(100vh - 4.75rem);
+  max-height: calc(100dvh - 4.75rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .home-mobile-menu-link {
   padding: 0.7rem 0.25rem;
@@ -6552,21 +6562,26 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 }
 [data-theme='dark'] .home-eyebrow { color: var(--amber); }
 
-/* Scroll-driven reveal, pure CSS. It engages only where scroll-linked animations are supported (@supports, currently Chromium);
-   elsewhere the section shows in its base, fully visible state. The explicit reduced-motion disable backs up the sitewide
-   `*, *::before, *::after { animation-duration: 0.001ms !important }` rule, since a scroll-timeline animation's "duration" isn't
-   a plain time value; same approach as .onboarding-tip and the attendance reports progress bar. */
+/* One-shot reveal. HomePage's effect adds .home-reveal-ready to the page root (only when IntersectionObserver exists and motion
+   isn't reduced), .is-revealed to each .home-reveal as it scrolls into view, and .is-revealing to the ones it reveals itself (not
+   the blocks already in view at load, which just appear). The fade is time-based and finishes in full whatever the block's
+   height; a scroll-linked animation left tall blocks partly transparent while they were on screen. Without the ready class (no
+   JS, prerendered HTML, no observer, reduced motion) everything is simply visible.
+   It's an animation with `backwards` fill rather than a `transition` on purpose: a transition here would replace the blocks' own
+   (.home-feature-card, .home-why-panel) and slow their hover, whereas an animation ends back at the element's normal styles. */
 .home-reveal { opacity: 1; }
-@supports (animation-timeline: view()) {
-  @keyframes home-reveal-in { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
-  .home-reveal {
-    animation: home-reveal-in linear both;
-    animation-timeline: view();
-    animation-range: entry 0% cover 32%;
-  }
-}
+@keyframes home-reveal-in { from { opacity: 0; transform: translateY(24px); } }
+.home-reveal-ready .home-reveal:not(.is-revealed) { opacity: 0; transform: translateY(24px); }
+.home-reveal-ready .home-reveal.is-revealing { animation: home-reveal-in 0.5s ease backwards; }
 @media (prefers-reduced-motion: reduce) {
-  .home-reveal { animation: none; opacity: 1; transform: none; }
+  .home-reveal,
+  .home-reveal-ready .home-reveal:not(.is-revealed) { animation: none; opacity: 1; transform: none; }
+  .home-reveal-ready .home-reveal.is-revealing { animation: none; }
+}
+/* Unrevealed blocks sit at opacity 0 until scrolled to, which would print blank; show everything on paper. */
+@media print {
+  .home-reveal,
+  .home-reveal-ready .home-reveal:not(.is-revealed) { opacity: 1 !important; transform: none !important; animation: none !important; }
 }
 
 /* ---- why sarastech (asymmetric: plain statement + highlight panel) ---- */
