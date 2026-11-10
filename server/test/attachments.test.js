@@ -18,6 +18,12 @@ const ATTACHMENT_ENV_KEYS = [
 
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+// ISO-BMFF header: 4-byte box size, "ftyp", 4-byte major brand, then padding (what an iPhone HEIC/HEIF starts with).
+const isoBmff = (brand) =>
+  Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from(`ftyp${brand}`, 'latin1'), Buffer.alloc(12)]);
+const HEIC_BYTES = isoBmff('heic');
+const HEIF_BYTES = isoBmff('mif1');
+const MP4_BYTES = isoBmff('mp41');
 const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n', 'latin1');
 const NOT_A_REAL_FILE = Buffer.from('just some plain text, not a real image or pdf');
 
@@ -105,6 +111,26 @@ describe('POST /api/coach/attachment — happy path: single file (backward compa
     expect(typeof res.body.requestId).toBe('string');
   });
 
+  test('answers a question about one iPhone HEIC photo, forwarded to Gemini as image/heic in contents only', async () => {
+    enableAttachments();
+    const { calls } = mockGeminiFetch([geminiSuccess('Question 5 is solved by adding 2 and 3 to get 5.')]);
+
+    const res = await request(app)
+      .post('/api/coach/attachment')
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .field('query', 'Solve Question 5')
+      .field('language', 'en')
+      .attach('files', HEIC_BYTES, 'IMG_0001.HEIC');
+
+    expect(res.status).toBe(200);
+    expect(res.body.text).toContain('Question 5 is solved');
+    const body = calls[0].body;
+    expect(body.contents[0].parts[1].inlineData.mimeType).toBe('image/heic');
+    expect(body.contents[0].parts[1].inlineData.data).toBe(HEIC_BYTES.toString('base64'));
+    const systemText = body.systemInstruction.parts.map((p) => p.text).join('\n');
+    expect(systemText).not.toContain(HEIC_BYTES.toString('base64'));
+  });
+
   test('answers a question about one attached PDF', async () => {
     enableAttachments();
     mockGeminiFetch([geminiSuccess('This chapter covers fractions and decimals.')]);
@@ -137,6 +163,24 @@ describe('POST /api/coach/attachment — happy path: multiple attachments in ONE
     // Exactly ONE Gemini call for the whole message, carrying both files.
     expect(mock).toHaveBeenCalledTimes(1);
     expect(calls[0].body.contents[0].parts).toHaveLength(3); // text + 2 images
+  });
+
+  test('sends HEIC, HEIF and JPEG photos together in one call, each with its sniffed type', async () => {
+    enableAttachments();
+    const { mock, calls } = mockGeminiFetch([geminiSuccess('Both pages are about fractions.')]);
+
+    const res = await request(app)
+      .post('/api/coach/attachment')
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .field('query', 'Explain these pages together')
+      .attach('files', HEIC_BYTES, 'IMG_0001.heic')
+      .attach('files', HEIF_BYTES, 'IMG_0002.heif')
+      .attach('files', JPEG_BYTES, 'page.jpg');
+
+    expect(res.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+    const parts = calls[0].body.contents[0].parts;
+    expect(parts.slice(1).map((p) => p.inlineData.mimeType)).toEqual(['image/heic', 'image/heif', 'image/jpeg']);
   });
 
   test('sends a mix of images and a PDF in one call', async () => {
@@ -189,6 +233,33 @@ describe('POST /api/coach/attachment — validation', () => {
       .attach('files', NOT_A_REAL_FILE, { filename: 'fake.jpg', contentType: 'image/jpeg' });
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('UNSUPPORTED_FILE_TYPE');
+  });
+
+  test('real HEIC bytes declared as image/jpeg are still accepted and sent as image/heic (declared type is ignored)', async () => {
+    enableAttachments();
+    const { calls } = mockGeminiFetch([geminiSuccess('Solved.')]);
+    const res = await request(app)
+      .post('/api/coach/attachment')
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .field('query', 'Explain this')
+      .attach('files', HEIC_BYTES, { filename: 'photo.jpg', contentType: 'image/jpeg' });
+    expect(res.status).toBe(200);
+    expect(calls[0].body.contents[0].parts[1].inlineData.mimeType).toBe('image/heic');
+  });
+
+  test('a file named .heic whose bytes are not HEIC, or are an MP4, is rejected before Gemini', async () => {
+    enableAttachments();
+    const { mock } = mockGeminiFetch([geminiSuccess('should never be returned')]);
+    for (const bytes of [NOT_A_REAL_FILE, MP4_BYTES]) {
+      const res = await request(app)
+        .post('/api/coach/attachment')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .field('query', 'Explain this')
+        .attach('files', bytes, { filename: 'fake.heic', contentType: 'image/heic' });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('UNSUPPORTED_FILE_TYPE');
+    }
+    expect(mock).not.toHaveBeenCalled();
   });
 
   test('rejects the WHOLE request if one file in a multi-file batch is invalid', async () => {

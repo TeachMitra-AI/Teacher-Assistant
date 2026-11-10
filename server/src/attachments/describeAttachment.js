@@ -13,6 +13,8 @@ const ATTACHMENT_LABELS = {
   'image/jpeg': 'image',
   'image/png': 'image',
   'image/webp': 'image',
+  'image/heic': 'image',
+  'image/heif': 'image',
   'application/pdf': 'PDF document',
 };
 

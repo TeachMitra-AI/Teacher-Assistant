@@ -23,6 +23,11 @@ const ENV_KEYS = [
 
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+const isoBmff = (brand) =>
+  Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from(`ftyp${brand}`, 'latin1'), Buffer.alloc(12)]);
+const HEIC_BYTES = isoBmff('heic');
+const HEIF_BYTES = isoBmff('mif1');
+const MP4_BYTES = isoBmff('mp41');
 const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n', 'latin1');
 const ELEVEN_PAGE_PDF = Buffer.from(`%PDF-1.4\n${'<< /Type /Page >>\n'.repeat(11)}`, 'latin1');
 const NOT_A_REAL_FILE = Buffer.from('just some plain text, not a real image or pdf');
@@ -275,6 +280,44 @@ describe('POST /api/resources/generate-from-source — happy path', () => {
     const parts = calls[0].body.contents[0].parts;
     expect(parts).toHaveLength(4); // text + 3 images
     expect(parts.slice(1).map((p) => p.inlineData.mimeType)).toEqual(['image/jpeg', 'image/png', 'image/jpeg']);
+  });
+
+  test('an iPhone HEIC/HEIF photo is accepted and forwarded to Gemini with its sniffed type', async () => {
+    const { calls } = mockGeminiFetch([sourceDocResponse()]);
+    const res = await post({ files: [['IMG_0001.HEIC', HEIC_BYTES], ['IMG_0002.heif', HEIF_BYTES]] });
+
+    expect(res.status).toBe(200);
+    const parts = calls[0].body.contents[0].parts;
+    expect(parts.slice(1).map((p) => p.inlineData.mimeType)).toEqual(['image/heic', 'image/heif']);
+    expect(parts[1].inlineData.data).toBe(HEIC_BYTES.toString('base64'));
+    const systemText = calls[0].body.systemInstruction.parts.map((p) => p.text).join('\n');
+    expect(systemText).not.toContain(HEIC_BYTES.toString('base64'));
+  });
+
+  test('real HEIC bytes declared as image/jpeg are still sent as image/heic (declared type is ignored)', async () => {
+    const { calls } = mockGeminiFetch([sourceDocResponse()]);
+    const res = await request(app)
+      .post(ENDPOINT)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .field('params', JSON.stringify(VALID_PARAMS))
+      .attach('files', HEIC_BYTES, { filename: 'photo.jpg', contentType: 'image/jpeg' });
+    expect(res.status).toBe(200);
+    expect(calls[0].body.contents[0].parts[1].inlineData.mimeType).toBe('image/heic');
+  });
+
+  test('a file named .heic whose bytes are not HEIC, or an MP4, is rejected before Gemini and costs no budget', async () => {
+    const { mock } = mockGeminiFetch([sourceDocResponse()]);
+    for (const bytes of [NOT_A_REAL_FILE, MP4_BYTES]) {
+      const res = await request(app)
+        .post(ENDPOINT)
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .field('params', JSON.stringify(VALID_PARAMS))
+        .attach('files', bytes, { filename: 'fake.heic', contentType: 'image/heic' });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('UNSUPPORTED_FILE_TYPE');
+    }
+    expect(mock).not.toHaveBeenCalled();
+    expect(budget.consume).not.toHaveBeenCalled();
   });
 
   test('a PDF chapter is accepted', async () => {

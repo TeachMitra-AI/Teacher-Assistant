@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentKind, validateAttachmentFile, validateNewAttachments } from './attachmentValidation';
+import { attachmentKind, effectiveMimeType, validateAttachmentFile, validateNewAttachments } from './attachmentValidation';
 import { MAX_ATTACHMENT_SIZE_MB, MAX_ATTACHMENTS_COUNT, MAX_ATTACHMENTS_TOTAL_SIZE_MB } from '../config';
 
 function makeFile(name: string, type: string, sizeBytes: number): File {
@@ -21,6 +21,18 @@ describe('attachmentKind', () => {
   it('returns null for anything else', () => {
     expect(attachmentKind('application/msword')).toBeNull();
     expect(attachmentKind('text/plain')).toBeNull();
+  });
+});
+
+describe('effectiveMimeType', () => {
+  it('keeps a real browser-reported type, even when the extension disagrees', () => {
+    expect(effectiveMimeType(makeFile('photo.heic', 'image/jpeg', 10))).toBe('image/jpeg');
+  });
+
+  it('infers heic/heif from the extension only when the type is missing or octet-stream', () => {
+    expect(effectiveMimeType(makeFile('a.HEIC', '', 10))).toBe('image/heic');
+    expect(effectiveMimeType(makeFile('a.heif', 'application/octet-stream', 10))).toBe('image/heif');
+    expect(effectiveMimeType(makeFile('a.bin', '', 10))).toBe('');
   });
 });
 
@@ -47,6 +59,27 @@ describe('validateAttachmentFile', () => {
     const result = validateAttachmentFile(file);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toContain('empty');
+  });
+
+  it('accepts iPhone HEIC/HEIF photos by declared type', () => {
+    expect(validateAttachmentFile(makeFile('IMG_1.heic', 'image/heic', 1024))).toEqual({ ok: true });
+    expect(validateAttachmentFile(makeFile('IMG_2.heif', 'image/heif', 1024))).toEqual({ ok: true });
+  });
+
+  it('accepts a .heic/.heif file the browser reports with no type, matched by extension (case-insensitive)', () => {
+    expect(validateAttachmentFile(makeFile('IMG_1.HEIC', '', 1024))).toEqual({ ok: true });
+    expect(validateAttachmentFile(makeFile('IMG_2.heif', 'application/octet-stream', 1024))).toEqual({ ok: true });
+  });
+
+  it('still rejects an untyped file with any other extension, and a typed non-image named .heic', () => {
+    expect(validateAttachmentFile(makeFile('notes.txt', '', 1024)).ok).toBe(false);
+    expect(validateAttachmentFile(makeFile('noextension', '', 1024)).ok).toBe(false);
+    expect(validateAttachmentFile(makeFile('fake.heic', 'text/plain', 1024)).ok).toBe(false);
+  });
+
+  it('still enforces the size cap and rejects empty HEIC files', () => {
+    expect(validateAttachmentFile(makeFile('big.heic', 'image/heic', MAX_ATTACHMENT_SIZE_MB * 1024 * 1024 + 1)).ok).toBe(false);
+    expect(validateAttachmentFile(makeFile('empty.heic', 'image/heic', 0)).ok).toBe(false);
   });
 
   it('rejects an unsupported mimeType (e.g. a DOCX)', () => {

@@ -6,10 +6,21 @@
 const MIME_JPEG = 'image/jpeg';
 const MIME_PNG = 'image/png';
 const MIME_WEBP = 'image/webp';
+const MIME_HEIC = 'image/heic';
+const MIME_HEIF = 'image/heif';
 const MIME_PDF = 'application/pdf';
 
 // Hard allowlist, not env-configurable: widening the formats Gemini receives raw is a code change with its own review.
-const ALLOWED_MIME_TYPES = Object.freeze([MIME_JPEG, MIME_PNG, MIME_WEBP, MIME_PDF]);
+const ALLOWED_MIME_TYPES = Object.freeze([MIME_JPEG, MIME_PNG, MIME_WEBP, MIME_HEIC, MIME_HEIF, MIME_PDF]);
+
+// HEIC/HEIF (iPhone photos) are ISO-BMFF: "ftyp" at byte 4, then a 4-byte major brand. Only image brands are accepted,
+// so other ftyp containers (mp4, mov, avif) still fall through to null. Gemini reads both types natively.
+const FTYP_OFFSET = 4;
+const FTYP_BYTES = [0x66, 0x74, 0x79, 0x70]; // "ftyp"
+const BRAND_OFFSET = 8;
+const BRAND_LENGTH = 4;
+const HEIC_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis'];
+const HEIF_BRANDS = ['mif1', 'msf1'];
 
 /** Each signature is checked at a fixed byte offset. WEBP needs two checks (RIFF at 0, "WEBP" at 8) since RIFF alone isn't specific. */
 const SIGNATURES = [
@@ -29,6 +40,16 @@ function matchesSignature(buffer, { offset, bytes }) {
   return true;
 }
 
+/** Returns image/heic or image/heif for an ISO-BMFF buffer with an image major brand, else null. */
+function sniffHeif(buffer) {
+  if (buffer.length < BRAND_OFFSET + BRAND_LENGTH) return null;
+  if (!matchesSignature(buffer, { offset: FTYP_OFFSET, bytes: FTYP_BYTES })) return null;
+  const brand = buffer.toString('latin1', BRAND_OFFSET, BRAND_OFFSET + BRAND_LENGTH);
+  if (HEIC_BRANDS.includes(brand)) return MIME_HEIC;
+  if (HEIF_BRANDS.includes(brand)) return MIME_HEIF;
+  return null;
+}
+
 /**
  * Sniffs the real file format from its leading bytes; null means no allowed signature matched, and the
  * caller treats that as a hard rejection whatever the client declared.
@@ -37,6 +58,8 @@ function matchesSignature(buffer, { offset, bytes }) {
  */
 function sniffMimeType(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
+  const heif = sniffHeif(buffer);
+  if (heif) return heif;
   for (const sig of SIGNATURES) {
     if (!matchesSignature(buffer, sig)) continue;
     if (sig.mimeType === MIME_WEBP) {
@@ -86,7 +109,7 @@ function validateAttachment(buffer, limits) {
     return {
       ok: false,
       code: 'UNSUPPORTED_FILE_TYPE',
-      message: 'Unsupported file type. Please upload a JPEG, PNG, WEBP image or a PDF.',
+      message: 'Unsupported file type. Please upload a JPEG, PNG, WEBP, HEIC or HEIF image or a PDF.',
     };
   }
 
