@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import AuthForm, { type Mode } from './AuthForm';
+import { inertWhen, useDialogFocus } from '../hooks/useDialogFocus';
 
 // Pop-up sign-in/register from the public landing page (HomePage), using the .help-overlay/.help-sheet convention
 // (components/HelpSupport.tsx): slides up on mobile, rises centered on wider screens, closes on backdrop click. Always
@@ -10,16 +11,23 @@ export default function AuthModal({
   mode,
   theme,
   onClose,
+  returnFocusRef,
 }: {
   open: boolean;
   mode: Mode;
   theme: 'light' | 'dark';
   onClose: () => void;
+  // Where focus goes on close if the element that opened the dialog no longer exists.
+  returnFocusRef?: RefObject<HTMLElement>;
 }) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const subtitleId = useId();
   // On short screens the form is taller than the sheet and scrolls. The sheet's scrollbar is thin and the "more below" cue is
   // shown only while content remains past the fold, so the scroll is discoverable without a permanent decoration.
   const sheetRef = useRef<HTMLDivElement>(null);
   const [moreBelow, setMoreBelow] = useState(false);
+  useDialogFocus(open, sheetRef, overlayRef, returnFocusRef);
   useEffect(() => {
     const sheet = sheetRef.current;
     if (!open || !sheet) return;
@@ -55,20 +63,35 @@ export default function AuthModal({
   }, [open, onClose]);
 
   return (
-    <div className={`auth-modal-overlay${open ? ' show' : ''}`} onClick={onClose} aria-hidden={!open}>
+    <div
+      ref={overlayRef}
+      className={`auth-modal-overlay${open ? ' show' : ''}`}
+      onClick={onClose}
+      aria-hidden={!open}
+      {...inertWhen(!open)}
+    >
       <div
         ref={sheetRef}
         className={`auth-modal-sheet auth-card${moreBelow ? ' has-more' : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-label="Sign in"
+        aria-labelledby={`${titleId} ${subtitleId}`}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <button type="button" className="icon-btn auth-modal-close" onClick={onClose} aria-label="Close">
           <X size={18} aria-hidden="true" />
         </button>
         {/* Remounted per open (and per mode) so a fresh view starts on the right tab without the last open's typed or scrolled state. */}
-        {open && <AuthForm key={mode} theme={theme} initialMode={mode} valueStrip={false} />}
+        {open && (
+          <AuthForm
+            key={mode}
+            theme={theme}
+            initialMode={mode}
+            valueStrip={false}
+            headingIds={{ title: titleId, subtitle: subtitleId }}
+          />
+        )}
         <div className="auth-scroll-cue" aria-hidden="true">
           <ChevronDown size={16} />
         </div>

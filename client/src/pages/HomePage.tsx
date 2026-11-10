@@ -263,6 +263,79 @@ export default function HomePage() {
   useJsonLd(STRUCTURED_DATA);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
+  const menuToggleRef = useRef<HTMLButtonElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  // Escape closes the mobile menu and hands focus back to its toggle.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuToggleRef.current?.focus();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [menuOpen]);
+
+  // The menu lives inside the sticky header bar, which starts below the announcement bar until the page scrolls past it. A fixed CSS
+  // max-height can't know that offset, so while the menu is open its height is the space actually left under the header row, which
+  // keeps Sign In reachable (by scrolling the menu) at any scroll position. The CSS max-height stays as the no-JS fallback.
+  const headerBarRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = headerBarRef.current;
+    const menu = menuRef.current;
+    if (!menuOpen || !bar || !menu) return;
+    const fit = () => {
+      const top = Math.max(0, bar.getBoundingClientRect().top);
+      const headerRow = bar.querySelector<HTMLElement>('.home-header')?.offsetHeight ?? 0;
+      menu.style.maxHeight = `${Math.max(0, window.innerHeight - top - headerRow)}px`;
+    };
+    fit();
+    window.addEventListener('scroll', fit, { passive: true });
+    window.addEventListener('resize', fit);
+    return () => {
+      window.removeEventListener('scroll', fit);
+      window.removeEventListener('resize', fit);
+      menu.style.maxHeight = '';
+    };
+  }, [menuOpen]);
+
+  // One-shot reveal of the .home-reveal blocks (see the CSS above .home-reveal-ready). Blocks already in view are marked first so
+  // they don't blink out and back in; the rest fade in the moment any part of them enters view, whatever their height.
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const blocks = Array.from(root.querySelectorAll<HTMLElement>('.home-reveal'));
+    const viewportBottom = window.innerHeight * 0.92;
+    const pending: HTMLElement[] = [];
+    blocks.forEach((block) => {
+      if (block.getBoundingClientRect().top < viewportBottom) block.classList.add('is-revealed');
+      else pending.push(block);
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-revealed', 'is-revealing');
+          observer.unobserve(entry.target);
+        });
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0 },
+    );
+    pending.forEach((block) => observer.observe(block));
+    root.classList.add('home-reveal-ready');
+
+    return () => {
+      observer.disconnect();
+      root.classList.remove('home-reveal-ready');
+      blocks.forEach((block) => block.classList.remove('is-revealed', 'is-revealing'));
+    };
+  }, []);
 
   // Sign In / Get Started open the auth form in a pop-up (components/AuthModal) instead of navigating to /login. Opening pushes
   // a history entry so Back closes the modal and lands here instead of leaving the site.
@@ -354,9 +427,9 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="home-page">
+    <div className="home-page" ref={pageRef}>
       <AnnouncementBar />
-      <div className={`home-header-bar${headerScrolled ? ' home-header-bar--scrolled' : ''}`}>
+      <div ref={headerBarRef} className={`home-header-bar${headerScrolled ? ' home-header-bar--scrolled' : ''}`}>
         <header className="home-header">
           <Link to="/" className="home-brand">
             <img src="/logo.png" alt="SarasTech" className="home-brand-logo" width={34} height={34} />
@@ -396,6 +469,7 @@ export default function HomePage() {
             </button>
             <button
               type="button"
+              ref={menuToggleRef}
               className="icon-btn home-mobile-toggle"
               onClick={() => setMenuOpen((open) => !open)}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -408,7 +482,7 @@ export default function HomePage() {
         </header>
 
         {menuOpen && (
-          <nav className="home-mobile-menu" id="home-mobile-menu" aria-label="Mobile">
+          <nav className="home-mobile-menu" id="home-mobile-menu" aria-label="Mobile" ref={menuRef}>
             {NAV_LINKS.map((link) => (
               <a key={link.href} href={link.href} className="home-mobile-menu-link" onClick={closeMenu}>
                 {link.label}
@@ -934,7 +1008,13 @@ export default function HomePage() {
         <div className="home-footer-bottom">© {new Date().getFullYear()} SarasTech</div>
       </footer>
 
-      <AuthModal open={authMode !== null} mode={authMode ?? 'login'} theme={theme} onClose={closeAuth} />
+      <AuthModal
+        open={authMode !== null}
+        mode={authMode ?? 'login'}
+        theme={theme}
+        onClose={closeAuth}
+        returnFocusRef={menuToggleRef}
+      />
     </div>
   );
 }

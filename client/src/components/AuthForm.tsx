@@ -25,9 +25,12 @@ export default function AuthForm({
   theme,
   initialMode = 'login',
   valueStrip = true,
+  headingIds,
 }: {
   theme: 'light' | 'dark';
   initialMode?: Mode;
+  // Lets a dialog wrapper (AuthModal) name itself from the heading and subtitle shown here, which follow the current tab and view.
+  headingIds?: { title: string; subtitle: string };
   // The marketing pills stand in for the hero panel on /login at small widths. The pop-up drops them: it's a sign-up step, and
   // the value proposition is already on the page behind it.
   valueStrip?: boolean;
@@ -209,8 +212,8 @@ export default function AuthForm({
     <>
       <div className="auth-brand">
         <img src="/logo.png" alt="" className="auth-brand-logo" />
-        <h1>SarasTech</h1>
-        <p>{subtitle}</p>
+        <h1 id={headingIds?.title}>SarasTech</h1>
+        <p id={headingIds?.subtitle}>{subtitle}</p>
       </div>
 
       {/* Stands in for the hero panel once it's hidden below 820px (see .auth-value-strip in index.css), so /login on mobile
