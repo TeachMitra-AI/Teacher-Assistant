@@ -7,7 +7,7 @@ import { waitingMessage } from '../lib/runStatus';
 // Three shimmering lines rather than a progress bar or percentage: /coach is one non-streaming request, so the client can't
 // know progress. The skeleton claims only that content is coming and reserves roughly the answer's space so the thread doesn't jump.
 // No spinner; the shimmer is the activity indicator.
-// A leaf on purpose: the timer re-renders every second, and this keeps that off the whole thread.
+// A leaf on purpose: it re-reads the clock every second to switch the waiting message, and this keeps those re-renders off the whole thread.
 
 interface RunStatusProps {
   /** Date.now() at submit. */
