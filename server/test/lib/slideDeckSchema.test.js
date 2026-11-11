@@ -6,6 +6,8 @@ const {
   applyDeckRepairs,
   normalizeDeckMath,
   buildDeckFromGeneration,
+  takeDiagramIntents,
+  slideDiagramText,
   renderSlideDeckMarkdown,
   LAYOUT_RULES,
   SLIDE_LAYOUTS,
@@ -204,5 +206,33 @@ describe('slide deck helpers', () => {
     expect(md).toContain('**Answer:** Two');
     expect(md).toContain('**Speaker notes:** Say this');
     expect(md.indexOf('## 3.')).toBeLessThan(md.indexOf('## 4.'));
+  });
+});
+
+describe('takeDiagramIntents', () => {
+  test('keeps renderable intents on explain slides only, at most two, and strips the key from every slide', () => {
+    const raw = {
+      slides: [
+        { layout: 'title', title: 'T', diagramIntent: 'process_diagram' },
+        { layout: 'explain', title: 'A', bullets: ['a'], diagramIntent: 'process_diagram' },
+        { layout: 'explain', title: 'B', bullets: ['b'], diagramIntent: 'not_a_type' },
+        { layout: 'explain', title: 'C', bullets: ['c'], diagramIntent: 'timeline' },
+        { layout: 'explain', title: 'D', bullets: ['d'], diagramIntent: 'comparison_table' },
+        { layout: 'explain', title: 'E', bullets: ['e'] },
+      ],
+    };
+    expect(takeDiagramIntents(raw)).toEqual([{ index: 1, type: 'process_diagram' }, { index: 3, type: 'timeline' }]);
+    raw.slides.forEach((slide) => expect(slide).not.toHaveProperty('diagramIntent'));
+  });
+
+  test('tolerates malformed model output', () => {
+    expect(takeDiagramIntents(null)).toEqual([]);
+    expect(takeDiagramIntents({ slides: 'no' })).toEqual([]);
+    expect(takeDiagramIntents({ slides: [null, 7, { layout: 'explain', diagramIntent: { evil: true } }] })).toEqual([]);
+  });
+
+  test("slideDiagramText is the slide's own body and bullets, nothing else", () => {
+    expect(slideDiagramText({ title: 'X', body: 'Intro', bullets: ['one', 'two'], notes: 'secret notes' }))
+      .toBe('Intro\n- one\n- two');
   });
 });

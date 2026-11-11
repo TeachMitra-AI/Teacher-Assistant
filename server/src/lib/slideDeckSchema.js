@@ -274,6 +274,31 @@ function buildDeckFromGeneration(raw, meta) {
   };
 }
 
+/**
+ * Removes the model's `diagramIntent` from every raw slide (it is not a deck field) and returns the usable ones as
+ * [{ index, type }]: only on an "explain" slide, only a renderable type, at most MAX_DIAGRAMS, in slide order.
+ * Anything else the model put there is dropped, never trusted. Mutates `raw`; run it before buildDeckFromGeneration.
+ * @param {unknown} raw parsed, math-normalised model output
+ */
+function takeDiagramIntents(raw) {
+  if (!isObject(raw) || !Array.isArray(raw.slides)) return [];
+  const intents = [];
+  raw.slides.forEach((slide, index) => {
+    if (!isObject(slide) || !Object.prototype.hasOwnProperty.call(slide, 'diagramIntent')) return;
+    const type = slide.diagramIntent;
+    delete slide.diagramIntent;
+    if (slide.layout === 'explain' && RENDERABLE_REPRESENTATION_IDS.includes(type) && intents.length < MAX_DIAGRAMS) {
+      intents.push({ index, type });
+    }
+  });
+  return intents;
+}
+
+/** A slide's own text, the only grounding the diagram pass gives the renderer for that slide. */
+function slideDiagramText(slide) {
+  return [slide.body, ...(slide.bullets || []).map((b) => `- ${b}`)].filter(Boolean).join('\n');
+}
+
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
 /**
@@ -314,6 +339,8 @@ module.exports = {
   applyDeckRepairs,
   normalizeDeckMath,
   buildDeckFromGeneration,
+  takeDiagramIntents,
+  slideDiagramText,
   renderSlideDeckMarkdown,
   SLIDE_DECK_VERSION,
   SLIDE_LAYOUTS,

@@ -121,6 +121,39 @@ describe('POST /api/resources/generate-slides — authentication, gates and limi
     expect(list.headers['ratelimit-limit']).toBeUndefined();
   });
 
+  test('its limiter is a separate bucket from /resources/generate (P6 R5)', async () => {
+    const remaining = async () => Number((await generate()).headers['ratelimit-remaining']);
+    const first = await remaining();
+    await asA(request(app).post('/api/resources/generate').send({}));
+    await asA(request(app).post('/api/resources/generate').send({}));
+    // Only this path's own call is counted, not the two /generate calls in between.
+    expect(await remaining()).toBe(first - 1);
+  });
+
+  test('a cancelled request aborts its Gemini call (P6 R6)', async () => {
+    enableSlides();
+    let fetchSignal;
+    let markStarted;
+    const fetchStarted = new Promise((resolve) => { markStarted = resolve; });
+    vi.stubGlobal('fetch', vi.fn((_url, opts) => {
+      fetchSignal = opts.signal;
+      markStarted();
+      return new Promise((_resolve, reject) => {
+        opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    }));
+
+    // Cancel only once the Gemini call is in flight (no timing race), as the Cancel button would; abort() destroys the
+    // socket. The aborted request never settles, so it isn't awaited.
+    const pending = generate();
+    pending.then(() => {}, () => {});
+    await fetchStarted;
+    expect(fetchSignal.aborted).toBe(false);
+    pending.abort();
+
+    await vi.waitFor(() => expect(fetchSignal.aborted).toBe(true), { timeout: 2000 });
+  });
+
   test('an exhausted daily budget answers 429 without calling Gemini', async () => {
     enableSlides();
     budget.consume.mockReturnValue(false);

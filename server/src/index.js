@@ -934,13 +934,17 @@ app.use('/api/resources/generate', generateLimiter);
 // Snap-to-Lesson sends image/PDF tokens like a Coach attachment, so it shares that bucket. Mounted on its own exact path:
 // the '/api/resources/generate' prefix above doesn't match a hyphenated sibling.
 app.use('/api/resources/generate-from-source', attachmentLimiter);
-// Teaching Slides: its own bucket from the same factory (same ceiling, separate counter), on its exact path for the
-// same reason as above.
-app.use('/api/resources/generate-slides', createGenerateLimiter({
+// Teaching Slides: its own bucket from the same factory (same ceiling, separate counter), on its exact paths for the
+// same reason as above. Deck generation and per-slide assist share it; the textbook-pages route sends image/PDF
+// tokens like Snap-to-Lesson, so it shares the attachment bucket instead.
+const slidesLimiter = createGenerateLimiter({
   env: process.env,
   isProduction,
   windowMinutes: parseInt(RATE_LIMIT_WINDOW_MINUTES, 10),
-}));
+});
+app.use('/api/resources/generate-slides', slidesLimiter);
+app.use('/api/resources/slides/assist', slidesLimiter);
+app.use('/api/resources/generate-slides-from-source', attachmentLimiter);
 app.use('/api', resourcesRouter);
 app.use('/api/admin', adminRouter);
 // Admin Support Inbox. No dedicated rate limiter, like the other /api/admin/* routes: authRequired and requireRole('super_admin') gate it.
