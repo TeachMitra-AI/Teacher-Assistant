@@ -1,0 +1,933 @@
+# Teaching Slides — Feature Planning Document
+
+> **Source of truth for the Teaching Slides feature.** Nothing described here as *Proposed* has
+> been built. Everything marked *Existing* was verified by reading the code on 2026-11-11
+> (branch `fix/coach-hide-elapsed-timer`, base `main`).
+>
+> If you are a developer or an AI coding agent picking this up: read §8 (architecture) and §15
+> (decision log) before writing code. Follow `CLAUDE.md` §2–§4 and, under `mobile/`,
+> `mobile/AGENTS.md`. Update §1's status table and tick §14 as work lands.
+
+| Field | Value |
+| --- | --- |
+| Feature | Teaching Slides (Hindi: शिक्षण स्लाइड) |
+| Status | **Planning only.** No product code. Phase 0 technical measurement **done** for topic-based generation (2026-11-11, §10.1); the teacher survey, the 14-slide length and generation from pages are still open. |
+| Feature flags (proposed) | `SLIDES_ENABLED` (server kill switch) + `VITE_SLIDES_ENABLED` (client UI), both default **off** |
+| DB migration needed for MVP | **No.** A deck is a `Resource` with `type: 'slides'` (see §8.3). |
+| New dependencies for MVP | **None.** PPTX export (Phase 2) needs one (`pptxgenjs`) and requires approval. |
+| Last updated | 2026-11-11 |
+
+**Labels used in this document**
+
+- **[Existing]**: present in the codebase today, with file paths.
+- **[Proposed]**: new work this feature would add.
+- **[Assumption]**: believed true but not verified. Listed again in §16.
+
+---
+
+## 1. Feature Overview
+
+**Purpose.** Teachers enter a topic (class, subject, language), photograph a few textbook pages,
+or pick a saved lesson plan. SarasTech generates a short, classroom-ready slide deck. The teacher
+reviews and lightly edits it, then presents it fullscreen inside SarasTech or exports it.
+
+**Vision.** Teaching Slides is **not** "PowerPoint inside SarasTech". It is a lesson-to-slides
+generator with:
+
+- a fixed set of **teaching layouts** (objectives, explanation, worked example, question, activity,
+  blackboard summary),
+- a **structured content editor** (change words, layouts and order, not pixel positions),
+- an **excellent presenter** for projectors, TVs, Android smart panels and phones, which keeps
+  working when the Wi-Fi drops,
+- **PDF** export in the MVP and **PPTX** export in Phase 2.
+
+**Expected value for teachers.**
+
+- Turns tomorrow's chapter into a deck in under a minute, in their own language.
+- Gives a matching set from one topic: lesson plan, slides and exit ticket agree with each other.
+- Serves teachers with **no projector** too: a portrait "teacher view" on the phone (slide, notes
+  and question to ask) and a blackboard-summary slide to copy onto the chalkboard.
+- Accurate, grounded diagrams instead of AI pictures that mislabel things.
+
+**Final recommendation (from the investigation).** Build it, narrowly scoped and behind a flag,
+**after** a one-week validation of classroom hardware (§10, Phase 0). Continue past the MVP only if
+the success metrics in §13 are met.
+
+---
+
+## 2. Problem Statement
+
+1. **Preparing visual teaching material is slow.** Teachers in smart-class schools today copy
+   textbook content into PowerPoint or Canva by hand, usually in English, at home, at night.
+2. **Generic AI slide tools don't fit Indian classrooms.** They are English-first, not aware of
+   NCERT or state-board structure, need steady internet and a laptop, and are paid for export.
+   They optimise for design polish, which teachers don't need.
+3. **SarasTech already produces the content but not the delivery format.** The Lesson Plan
+   pipeline outputs a structured NCERT-format plan, and Snap-to-Lesson reads textbook pages. There
+   is no way to *put it on the screen in front of the class*.
+4. **Hardware is uneven.** Some schools have ICT labs, projectors or Android interactive flat
+   panels (Samagra Shiksha smart classes). Many have none, and the teacher's phone is the only
+   device. A feature that assumes a projector will go unused by many target teachers.
+   **[Assumption]: the share of each group is unknown and is the first thing to validate (§16).**
+
+---
+
+## 3. Feature Scope
+
+The complete capability set across all phases. §10–§12 split it into MVP, out of scope and roadmap.
+
+| Capability | Phase | Notes |
+| --- | --- | --- |
+| Generate from topic + class + subject + language | MVP | Mirrors `generate-lesson-plan` |
+| Generate from textbook pages (photos or short PDF) | MVP | Reuses Snap-to-Lesson gates and limits (3 files, 10 PDF pages) |
+| Generate from a saved Lesson Plan | MVP | Grounded on the plan's Markdown |
+| Deck length: Short (6) / Standard (10) | MVP | Fixed choices, not a free number. Long (14) is paused until it passes a re-test (D11) |
+| Include toggles: examples, diagrams, questions, activity, blackboard summary, speaker notes | MVP | All on by default |
+| 8 fixed slide layouts | MVP | §8.3 |
+| Up to 2 grounded diagrams per deck | MVP | Reuses the Learning Representation renderers |
+| Question slides with reveal-on-press | MVP | Reuses the structured question model and KaTeX |
+| Speaker notes per slide | MVP | |
+| Structured editor: text, layout switch, reorder, delete, duplicate, undo | MVP | Desktop/tablet three-pane; phone form list |
+| Per-slide AI assist: Simplify, Regenerate (preview → Apply) | MVP | Same pattern as Workspace Assist |
+| Fullscreen presenter: keyboard, clicker, swipe/tap, black screen, grid, wake lock | MVP | Browser-native APIs |
+| Offline presenting of an opened deck | MVP | IndexedDB copy of the deck |
+| Phone portrait teacher view | MVP | For classrooms without a screen |
+| PDF export (print pipeline), WhatsApp share of the PDF | MVP | No dependency |
+| Save to Library as type `slides`, search and filter | MVP | Existing Resource model |
+| PPTX export | Phase 2 | New dependency, lazy-loaded |
+| Presenter view on a second window (notes, next slide, timer) | Phase 2 | |
+| Slides → Exit Ticket; Coach "Make slides" chip | Phase 2 | |
+| Bilingual slides (e.g. Hindi body, English key terms) | Phase 2 | |
+| Native mobile: view and teacher view; landscape present if justified | Phase 2 | Orientation dependency needs approval |
+| Pen/highlighter annotation (tablets, smart panels) | Phase 3 | |
+| Teacher image uploads | Phase 3 | Needs object storage and a migration |
+| Classroom Mode "Slides" artifact | Phase 3 | Cost review first |
+| Decorative AI images (never labelled diagrams) | Phase 3, optional | |
+
+---
+
+## 4. Device-wise Experience
+
+### 4.0 How each device is used in Indian schools
+
+| | Desktop / laptop | Tablet / smart panel | Phone |
+| --- | --- | --- | --- |
+| Where it is used | Home or staff room the evening before; school ICT / smart-class lab | Held in class, or the school's Android interactive flat panel running Chrome | Everywhere. For many government-school teachers, the **only** device |
+| Main job | Prepare and polish the deck | **Present and teach**, with small fixes | Generate and review on the go; present only by mirroring to a TV/projector |
+| Display | Projector over HDMI, in some schools | The panel *is* the display | 5–6.5" screen. The class cannot see it unless mirrored |
+| Input | Keyboard, mouse, presentation clicker | Finger, sometimes a stylus | Thumb |
+
+### 4.1 Desktop: complete generation, editing and presentation
+
+**Available:** every generation input, the full structured editor, fullscreen presenter, PDF
+(MVP) and PPTX (Phase 2) export, Library save, duplicate, and regenerate a single slide.
+
+**Decision: a layout-based editor, not a freeform canvas (D2).**
+- *Reasoning:* teachers change **content**, not pixel positions. A PowerPoint-style canvas
+  (drag, resize, rotate, layers, snapping) takes months to build, works poorly on touch, and gives
+  teachers worse results (inconsistent fonts, overflowing text). Gamma shows that layout-based
+  editing is faster and looks better.
+- *Trade-off:* teachers who want custom positioning can export PPTX (Phase 2) and finish in
+  PowerPoint, Google Slides or WPS.
+
+**Presentation on desktop:**
+- True fullscreen 16:9, letterboxed.
+- Keys: `→` / `↓` / `PageDown` / `Space` / `Enter` = next; `←` / `↑` / `PageUp` = previous.
+  Presentation clickers send PageUp/PageDown or arrows, so they need no special support.
+  `B` = black screen, `G` = slide grid, a number then `Enter` = jump to that slide, `Esc` = exit.
+- Slide counter, and a control bar that hides itself.
+- Reveal steps: bullets one at a time (optional). On question slides, reveal is on by default:
+  the question shows first and the answer appears on the next press.
+- Phase 2: presenter view in a second window (notes, next slide, timer).
+
+### 4.2 Tablet: classroom-focused creation and presentation
+
+**Creation: yes. Editing: the same layout-based editor adapted for touch.** Teachers do make small
+fixes on a tablet in class. They will not design slides on one.
+
+**Adaptations:** 44px+ touch targets; the filmstrip becomes a horizontal top strip; the properties
+panel becomes a bottom sheet (641–900px), and stays three-pane on large landscape tablets and panels.
+
+**Touch interactions in presentation:**
+
+| Gesture | Action |
+| --- | --- |
+| Swipe left / right | Next / previous slide |
+| Tap right third / left third | Next / previous |
+| Tap centre | Show or hide controls |
+| Long-press | Slide grid |
+| Two-finger tap | Black screen |
+| Pinch on a diagram | Zoom the diagram |
+| Pen/highlighter overlay (Phase 3) | Annotate; cleared on slide change; not saved by default |
+
+**In class:** Library → open → Present. The deck must keep working if Wi-Fi drops mid-lesson
+(IndexedDB copy, §8.6), and the screen must stay awake (Wake Lock).
+
+**Decision: tablets and smart panels are served by the web PWA, not the native app (D5).**
+- *Reasoning:* the native app is **[Existing]** locked to portrait (`mobile/app.json:7`
+  `"orientation": "portrait"`) and, although `supportsTablet: true` (`mobile/app.json:11`), has no
+  tablet layouts. The only `useWindowDimensions` use is in `mobile/src/screens/coach/HistorySidebar.tsx`.
+  Android smart panels run Chrome, so one PWA code path covers tablets and panels.
+
+### 4.3 Mobile: companion experience
+
+**Decision: available on mobile, as a companion, not the creation studio (D6).**
+- *Reasoning:* the phone is many teachers' only device, so leaving it out would exclude them.
+  It is also the **best input device** for Snap-to-Lesson (camera). But a phone screen cannot show
+  slides to a class, and a 16:9 slide on a 360px-wide screen is only about 200px tall.
+
+**Supported on mobile (web PWA ≤640px):**
+- Generate: topic form, or photos of textbook pages.
+- View: a vertical list of slide cards.
+- Edit **text only**: title, bullets and notes in a form. Delete and reorder slides.
+- Present in **landscape** fullscreen, for mirroring to a TV (Miracast/Chromecast) or HDMI
+  adapter. Swipe and tap zones, wake lock, a one-time hint: "Mirror your screen to a TV or
+  projector".
+- **Portrait teacher view:** slide thumbnail, speaker notes in large text, the question to ask,
+  and a big Next button. For classrooms with no screen.
+- Share the PDF to WhatsApp.
+
+**Excluded from mobile, and why:**
+
+| Excluded | Why |
+| --- | --- |
+| Layout and theme editing | Too little space; the result can't be judged at that size |
+| Diagram editing | Tiny tap targets |
+| PPTX download | Few phone users open PPTX; the PDF works in WhatsApp and every viewer |
+| Presenter view / dual screen | Phones mirror a single screen |
+| Pen annotation | Wait for tablet usage data |
+| A freeform or canvas editor | Impractical at 360px |
+
+**Native app (`mobile/`):** not in the MVP. Phase 2 adds read-only viewing and teacher view, plus
+"Open on web to present". Native landscape presenting needs `expo-screen-orientation` (a dependency
+needing approval) and should wait until web usage proves demand. Per `mobile/AGENTS.md`, read the
+Expo 57 versioned docs before any native work.
+
+---
+
+## 5. User Workflows
+
+### 5.1 Topic-based generation (core journey, laptop, the evening before)
+1. Generator → **Slides** → Source: *Topic*.
+2. Fill in Class 7, Science, Hindi, "Photosynthesis" (prefilled from the profile like the
+   Generator), Length: Standard (10), Include: all on.
+3. Generate. Skeleton slides show for about 11–30 s (measured in Phase 0, §10.1). Cancel is
+   available.
+4. The editor opens with the unsaved deck. Nothing is persisted yet (matches every existing
+   generator).
+5. Fix two bullets, switch one slide to "Explanation + diagram" and accept the generated process
+   diagram.
+6. **Save to Library**. This creates a `Resource` of type `slides`.
+7. (Phase 2) Download PPTX for the school laptop as a backup.
+
+### 5.2 PDF / textbook-page generation (phone)
+1. Generator → Slides → Source: *Textbook pages*.
+2. Photograph 2–3 NCERT pages, or attach a PDF of up to 10 pages. The picker downscales images
+   and validates them on the client (reused).
+3. Enter the chapter name → Generate. The server validates the files (magic bytes, page count),
+   spends one unit of the daily attachment budget, and generates slides **only from those pages**.
+4. If the pages can't be read, the teacher sees "These pages couldn't be processed — try a
+   different page or photo." (reuses `SOURCE_AI_ERROR_MESSAGES`).
+5. Review in the phone list view, fix a typo, and Save.
+
+### 5.3 From a saved Lesson Plan
+1. Library → a Lesson Plan → **Make slides from this**.
+2. The server is given the plan's Markdown as grounded source. Slides follow its objectives,
+   presentation steps, blackboard summary and recapitulation questions. Nothing needs re-typing.
+
+### 5.4 Editing
+- Desktop/tablet: pick a slide in the filmstrip, edit fields in the panel, switch layouts, drag to
+  reorder, undo.
+- Per-slide AI assist (*Simplify*, *Regenerate*; later *Add an example*, *Translate*,
+  *Make it a question*) shows a **preview dialog** and the teacher explicitly Applies or Cancels.
+  Nothing is overwritten silently or saved until Save.
+- Overflowing text: the font shrinks to a minimum, then the slide warns "Too much text for one
+  slide — split?" with a Split action.
+- Unsaved-changes protection: a `beforeunload` warning and a confirm on Back (pattern from
+  `ResourceWorkspace.tsx`).
+
+### 5.5 Saving and organising
+- Saved decks live in **Library** as type `slides`, with the existing search, type filters and
+  owner isolation (missing or not-yours = 404).
+- Card: first-slide thumbnail, class, subject, language, slide count. Actions: Present, Edit,
+  Duplicate, Export, Delete.
+- No separate "Presentations" area.
+
+### 5.6 Presenting
+- **Smart panel / tablet:** Library → filter Slides → open → Present. Swipe through, tap to reveal
+  answers, two-finger tap to black out during discussion, Esc. If the Wi-Fi drops it carries on.
+- **Laptop + projector:** Present → clicker or arrow keys → `B` for black screen → `Esc`.
+- **No projector (likely the majority, [Assumption]):** phone in portrait → teacher view → teach
+  from the notes like an index card and copy the blackboard-summary slide onto the chalkboard.
+- **Phone + TV:** rotate to landscape → fullscreen → mirror.
+
+---
+
+## 6. UI/UX Recommendations
+
+### 6.1 Name
+"**Teaching Slides**" (शिक्षण स्लाइड). It says what it is, and "teaching" separates it from office
+decks. Avoid "Presentation Generator" (generic) and "AI PPT" (sets a PowerPoint expectation). The
+Library type label is "**Slides**".
+
+### 6.2 Navigation placement
+- **[Existing]** Primary nav: `client/src/components/BottomNav.tsx:15-21` (Coach, Library,
+  Classroom\*, Attendance\*, Generator; \* = flag-gated) and the same links in
+  `client/src/components/TopBar.tsx`. Routes are in `client/src/App.tsx:112-162`.
+- **[Proposed]** The primary entry is **inside Generator**: a top-level choice above the existing
+  format cards: *Assessment* (Quiz / Worksheet / Exit Ticket / Homework) | *Slides*. A dedicated
+  route `/slides/new` (and `/slides/:id/edit`, `/slides/:id/present`) behind it is fine.
+- **Do not add a sixth bottom-nav item (D7).** The phone bar already holds up to five.
+- Contextual entries: "Make slides" on a Lesson Plan in the Workspace (MVP); later a Coach
+  follow-up chip and a Classroom Mode artifact.
+- Renaming "Generator" to "Create" only if Slides grows. Not now.
+
+### 6.3 Generation screen
+One screen, in the Generator's visual language (`generator-format-card`, `ws-field`,
+`generator-grid` classes in `client/src/index.css`):
+1. Source: *Topic* | *Textbook pages* (reuse the Snap-to-Lesson picker and chips from
+   `GeneratorPage.tsx:530-590`) | *From a lesson plan* (when entered from Library).
+2. Class, Subject, Language, Topic/Chapter (profile prefill).
+3. Length: Short 6 / Standard 10 (Long 14 only once it passes the D11 re-test).
+4. Include toggles (all on): Examples, Diagrams, Check-for-understanding questions, Activity,
+   Blackboard summary, Speaker notes.
+5. Optional instructions (free text, sent as delimited untrusted content).
+6. Generate → skeleton → editor (progress states reuse `client/src/components/RunStatus.tsx`).
+
+### 6.4 Editor structure (desktop and tablet)
+- **Left:** filmstrip of thumbnails. Drag to reorder; a menu for Duplicate, Delete and
+  "Regenerate this slide".
+- **Centre:** the live slide in its 16:9 frame, drawn by the **same** `SlideView` used for
+  presenting and printing (D3).
+- **Right panel** (a bottom sheet on tablet): layout picker (the 8 layouts in §8.3), the form
+  fields for that layout, diagram data, speaker notes.
+- **Top bar:** theme (3–4 high-contrast themes **tested on cheap projectors**: dark text on cream,
+  white on dark blue), language label, Undo, Save, Present, Export.
+- Text auto-fits by shrinking to a minimum, then prompts to split.
+
+### 6.5 Presentation mode
+See §4.1–§4.3 for the controls on each device. In addition:
+- High-contrast default theme for washed-out projectors.
+- Minimum body text of 28px at a 1080p logical size.
+- Tap or click a diagram to enlarge it.
+- Adjacent slides preloaded. Diagrams are SVG, so there are no network fetches mid-lesson.
+
+### 6.6 Responsive behaviour
+
+| Width | Editor | Present |
+| --- | --- | --- |
+| > 900px | Three-pane (filmstrip, canvas, panel) | 16:9 fitted to the viewport |
+| 641–900px | Filmstrip as top strip; panel as bottom sheet | Same |
+| ≤ 640px | **No canvas editor.** Vertical list of slide cards, "Edit text" opens a form | Landscape: fullscreen. Portrait: teacher view |
+
+- **[Existing]** breakpoints in `client/src/index.css`: `max-width: 640px` (22 rules), `900px` (6),
+  `768px` (4), `480px` (4). Layout works down to about 320px, with safe-area insets.
+- Use `@media (hover: none)` (already used 3× in `index.css`) and `(pointer: coarse)` (not used yet)
+  to pick touch affordances instead of guessing from the width.
+
+---
+
+## 7. Integration with Existing Features
+
+| Feature | What exists today [Existing] | How Slides integrates [Proposed] |
+| --- | --- | --- |
+| **Lesson Planner** | No standalone page. `POST /api/resources/generate-lesson-plan` (`server/src/routes/resources.js:1557`) generates a 10-section NCERT/DIET plan validated by `server/src/lib/lessonPlanSchema.js` (`.strict()`). Prompt and renderer: `server/src/lib/lessonPlanPrompt.js:62,118`. Called only from Classroom Mode via `client/src/lib/classroom.ts`, `client/src/lib/resources.ts:265` (and mobile equivalents) | "Make slides from this" on a saved lesson plan (MVP). Its `presentation[]` teacher/student steps, `blackboardSummary` and `recapitulation` map almost directly onto slides. Lesson-plan and slides prompts should share pedagogy wording |
+| **Snap-to-Lesson** | `POST /api/resources/generate-from-source` (`resources.js:1309-1420`): multipart, max 3 files and 10 PDF pages, magic-byte validation (`validateAttachmentBatch`), per-user daily attachment budget, files kept in memory only. Generates **questions only**. Gated by `ATTACHMENTS_ENABLED` + school allow-list + `SOURCE_GENERATION_ENABLED` (`readSourceGenerationFlags`, `server/src/lib/flags.js:421`). Rate-limited with `attachmentLimiter` on its exact path (`server/src/index.js:901`). Client picker: `GeneratorPage.tsx:530-590`, `config.ts:276-283` | A sibling endpoint `generate-slides-from-source` reuses the same gates, multer limits, validation, budget and error messages. The client picker is reused unchanged |
+| **Generator** (Quiz/Worksheet/"Question Paper") | `/generator` (`client/src/pages/GeneratorPage.tsx`) with format cards (`config.ts:148-155`), exam letterhead (`ExamHeader.tsx`, `ExamHeaderEditor.tsx`, `lib/examMeta.ts`), structured questions behind `STRUCTURED_QUESTIONS_ENABLED`. `POST /api/resources/generate` (`resources.js:1152`) under `generateLimiter` (`index.js:898`) | Slides becomes a top-level choice on the Generator page. Question slides reuse the structured question model (`client/src/lib/structuredQuestions.ts`, `QuestionCard.tsx`). Phase 2: "Slides → Exit ticket" sends the deck text as source to the existing assessment generator |
+| **AI Coach / Classroom Mode** | Coach chat (`client/src/pages/CoachPage.tsx`), follow-up chips, history. Classroom Mode (`docs/classroom-mode.md`) fans out to Lesson Plan, Worksheet, Quiz, Homework, Exit Ticket, batched to **4 model calls per question** because of the free tier's 20 requests/min (`POST /api/resources/generate-set`, `resources.js:1423`) | Phase 2: a Coach "Make slides" chip grounded on the answer. Phase 3: a "Slides" Classroom Mode artifact, **only after a cost review**, since it adds calls to an already expensive flow |
+| **Library / Workspace** | `Resource` model (`server/prisma/schema.prisma:263-283`), routes `GET/POST/PATCH/DELETE /api/resources[/:id]` (`resources.js:810-1638`), owner-scoped with 404-not-yours (`findOwned`). Pages: `LibraryPage.tsx`, `ResourceView.tsx`, `ResourceWorkspace.tsx` (edit, AI Assist preview → Apply, print with student/teacher modes) | New resource type `slides`. Library card, filter chip and icon. Viewing a `slides` resource opens the deck viewer, not the Markdown view. Workspace AI Assist pattern reused per slide |
+| **Learning Representation** (diagrams) | Classifier + grounded renderer (`server/src/learningRepresentation/rendering/renderer.js`, specs in `schemas.js` `RENDER_SPECS`), client views `ProcessDiagramView`, `TimelineView`, `ComparisonTableView`, `HierarchyTreeView`, `LabeledPartsView`, `GraphChartView` (`client/src/components/`). Gated by `LEARNING_REPRESENTATION_ENABLED`, with its own limiter (`index.js:932`) and daily budget | Diagram slides reuse the renderer (grounded on the slide's own text) and the client views. Diagram data is validated with the same Zod specs |
+| **Read aloud / WhatsApp share** | `client/src/lib/tts.ts`, `speechText.ts`; WhatsApp share in the Coach (`ShareMenu.tsx`) | Read a slide's notes aloud (useful for language practice); share the exported PDF |
+
+---
+
+## 8. Technical Architecture
+
+### 8.1 Existing infrastructure to reuse
+
+| Need | Reuse | Path |
+| --- | --- | --- |
+| Gemini calls with JSON schema, retries, key pool, abort | `GeminiService.generateContent({ systemInstruction, userText, language, responseSchema, attachments })` | `server/src/gemini.js:137-145, 403` |
+| Untrusted-content delimiting | `wrapDelimited` / the triple-backtick convention in prompts | `server/src/gemini.js:35`, `server/src/lib/lessonPlanPrompt.js:98` |
+| Maths repair and retry | `normalizeMathText`, `sanitizeTextFields`, `MAX_LATEX_REGEN_ATTEMPTS` loop | `server/src/lib/assessmentSchema.js`, `server/src/lib/latexGuard.js:340`, `resources.js:1586-1610` |
+| AI error mapping | `sendAiError` | `server/src/lib/sendAiError.js` |
+| Generation endpoint template | `generate-lesson-plan` handler | `server/src/routes/resources.js:1557-1635` |
+| Attachment gates and budget | `requireAttachmentsEnabled({ extraGate })`, `uploadFiles`, `validateAttachmentBatch`, `req.app.locals.attachmentBudget` | `server/src/attachments/uploadGate.js:58`, `server/src/lib/fileValidation.js:140`, used at `resources.js:1317-1420` |
+| Feature-flag reader pattern | `read*Flags(env)` | `server/src/lib/flags.js` |
+| Rate limiters | `createGenerateLimiter`, `rateLimit` exact-path mounts | `server/src/index.js:385-560, 895-953`, `server/src/lib/limiters.js` |
+| Persistence and ownership | `Resource` model, `findOwned`, Zod resource schemas, `RESOURCE_TYPES` | `schema.prisma:263`, `resources.js:63, 810-1638` |
+| Diagram rendering | Learning Representation renderer and views | §7 |
+| Maths display | KaTeX helpers | `client/src/lib/math.ts` |
+| Markdown | `client/src/lib/format.ts` | |
+| Questions | `client/src/lib/structuredQuestions.ts`, `QuestionCard.tsx`, `QuestionListEditor.tsx` | |
+| File picking | `imageDownscale.ts`, `attachmentValidation.ts`, `ATTACHMENT_ACCEPT` | `client/src/lib/`, `config.ts:124` |
+| UI primitives | `ConfirmDialog`, `Toast`, `OnboardingTip`, `RunStatus`, `AiPrefillBanner` | `client/src/components/` |
+| Swipe gesture pattern | `useSidebarSwipe` | `client/src/hooks/useSidebarSwipe.ts` |
+| Print/PDF | `@media print` styles and the print-mode flow | `client/src/index.css` (2 `@media print` blocks), `ResourceWorkspace.tsx:137-142` |
+| Client API wrapper | `api()` with JWT + silent refresh | `client/src/api.ts`, `client/src/lib/resources.ts` |
+| Icons | `lucide-react` (already a dependency) | `client/package.json` |
+
+### 8.2 Frontend architecture [Proposed]
+
+- **`SlideView`**: renders one slide JSON into a fixed **1920×1080 logical canvas**, scaled with a
+  CSS `transform` to fit its container. **One renderer for every surface (D3):** thumbnail, editor
+  canvas, presenter, print page, and the PPTX rasterisation source. This keeps them identical and
+  means thumbnails need no image pipeline.
+- **`SlidesGeneratorPage`**: the form (or a Slides mode inside `GeneratorPage.tsx`; choose
+  whichever keeps `GeneratorPage.tsx`, already 848 lines, from growing much further. A separate page
+  is recommended).
+- **`SlideEditor`**: filmstrip, canvas, panel. Deck state in one `useReducer` with an undo stack.
+  No state library.
+- **`PresentMode`**: Fullscreen API, Wake Lock, keyboard and pointer handlers, teacher view.
+- **`client/src/lib/slides.ts`**: types and API calls. **`client/src/lib/slidesExport.ts`**:
+  PDF/PPTX, dynamically imported.
+- The routes and export module are lazy-loaded so the Coach-first load stays fast on 3G phones.
+- Add `'slides'` to `ResourceType` (`client/src/types.ts:~331`) and `RESOURCE_TYPE_META` /
+  `RESOURCE_TYPES` (`client/src/config.ts:127-141`). Do the same in mobile (`mobile/src/config.ts:94-102`,
+  `mobile/src/types/index.ts:~379`) so the native Library doesn't break on an unknown type, even
+  before mobile supports decks.
+
+### 8.3 Data model and storage [Proposed]
+
+**Decision: store a deck in the existing `Resource` row, with no new table or migration (D1).**
+- `type: 'slides'` (add it to `RESOURCE_TYPES` in `server/src/routes/resources.js:63` and the
+  labels at `resources.js:54, 127`).
+- `structured`: the deck JSON (below). `content`: a Markdown rendering of all slide text, so the
+  existing Library search (title/content) keeps working.
+- *Trade-off:* one JSON blob means no per-slide queries. None are needed. A deck without images is
+  about 10–30 KB **[Assumption: estimate]**, which is fine for SQLite TEXT.
+- This follows the precedent: assessments keep letterhead and config in `Resource.structured`, with
+  no quiz tables (README "Quiz & Worksheet Generator").
+
+```json
+{
+  "version": 1,
+  "theme": "classic_cream",
+  "aspect": "16:9",
+  "meta": {
+    "grade": "7", "subject": "Science", "language": "hi",
+    "topic": "Photosynthesis", "source": "topic | pages | lesson_plan",
+    "sourceResourceId": "optional: the lesson plan it came from"
+  },
+  "slides": [
+    {
+      "id": "s_01",
+      "layout": "title | objectives | explain | explain_diagram | worked_example | question | activity | summary",
+      "title": "…",
+      "bullets": ["…"],
+      "body": "…",
+      "diagram": { "type": "process_diagram", "data": {} },
+      "question": { "type": "mcq", "prompt": "…", "options": ["…"], "answer": "…" },
+      "reveal": true,
+      "notes": "Speaker notes: what to say and what to ask"
+    }
+  ]
+}
+```
+
+**The 8 fixed layouts (D4):** Title · Learning objectives · Explanation (bullets) · Explanation +
+diagram · Worked example · Question (reveal answer) · Activity · Summary / blackboard.
+
+**Validation:** a Zod `.strict()` `slideDeckDocumentSchema` (a new `server/src/lib/slideDeckSchema.js`,
+modelled on `lessonPlanSchema.js`):
+- 4–16 slides in the **document** schema, so teachers can add or remove slides when editing.
+  **Generation** produces exactly 6 or 10 (D11).
+- ≤ 6 bullets per slide, ≤ 120 characters per bullet, notes ≤ 600 characters, layout-specific
+  required fields.
+- `diagram.data` validated against the existing `RENDER_SPECS` Zod schema for its `type`.
+- The same schema validates **PATCH saves**, not just generation. A hand-edited deck must not be
+  able to store arbitrary structure.
+- Request schemas (`generateSlidesSchema`, `generateSlidesFromSourceSchema`) are `.strict()`, with
+  closed vocabularies for length, layouts and toggles. Values the client mirrors (lengths, caps)
+  get a drift-guard test, following `config.ts:143-147`.
+
+**Images:** none stored in the MVP. Phase 3 teacher uploads need **object storage** (S3/R2-style)
+and a migration. **Do not store image bytes in SQLite** the way `ProfilePicture` does
+(`schema.prisma:106`, `data Bytes`): decks would add megabytes each to a single-file database.
+
+### 8.4 AI generation architecture [Proposed]
+
+**Endpoints:**
+- `POST /api/resources/generate-slides`: topic or lesson-plan source. Modelled step by step on
+  `generate-lesson-plan`: `authRequired` → flag gate (`SLIDES_ENABLED`) → Zod request → per-user
+  daily budget → prompt (`systemInstruction` trusted, all teacher input delimited) → `responseSchema`
+  → JSON parse → maths normalise/sanitise with retry → `slideDeckDocumentSchema` → server renders
+  the Markdown `content` → `{ deck, content, requestId }`. **Nothing is persisted.**
+- `POST /api/resources/generate-slides-from-source`: the same, with the Snap-to-Lesson middleware
+  chain (attachment gates + `extraGate` for `SLIDES_ENABLED`, multer, magic bytes, attachment budget).
+- Lesson-plan source: the client sends the `resourceId`. The server loads it with `findOwned`
+  (404 if missing or not owned) and uses its Markdown as grounded source. **Never** accept the plan
+  text from the client as "trusted".
+
+**Call budget (D8):**
+1. **Call 1:** outline and content for all slides in one JSON response. A slide may set
+   `diagramIntent` (one of the renderable representation ids) and must contain the facts the
+   diagram needs.
+   - Ask for the slide count in the prompt and enforce it in the Zod document schema.
+   - Do **not** force it with `responseSchema` `minItems`/`maxItems`. In Phase 0, 14-slide
+     requests built that way were rejected with HTTP 400 (§10.1 item 5; cause unconfirmed).
+2. **Calls 2–3:** at most **two** diagram slides, each through the existing Learning Representation
+   renderer, grounded on **that slide's own text**. Its preamble ("Use ONLY facts … that already
+   appear in the answer below") is exactly the right safety property.
+3. **Total: 1–3 calls per deck.** That is below Classroom Mode's 4, and safe for the free tier's
+   20 requests/min.
+
+**Rate limiting (needs attention):** mount a dedicated limiter on each new exact path in
+`server/src/index.js`. The existing comment at `index.js:899-900` notes that the
+`/api/resources/generate` prefix **does not match hyphenated siblings**. In the current code, only
+`/generate` and `/generate-from-source` have dedicated limiters. **`/generate-lesson-plan` and
+`/generate-set` have none mounted in `index.js`** (verify whether that is intentional; out of scope
+for this feature, but the slides endpoints must not copy the gap).
+
+**Prompt security (CLAUDE.md §4):** topic, chapter name, instructions and lesson-plan text go in as
+**delimited untrusted user content**. Do not add new free-text fields to the system instruction.
+Existing exception RCC-001 (`grade`/`subject`/`classroomType`) is tracked in
+`docs/ai-skills/REQUIRED_CODE_CHANGES.md`; don't add to it. Output is sanitised the same way as
+other generators.
+
+**Model (measured in Phase 0, §10.1):** use **`gemini-2.5-flash`** for slides generation.
+- The configured `GEMINI_ENDPOINT` model is `gemini-3.6-flash`. That model was unreliable for this
+  JSON shape: 3 of 6 matrix calls returned 503, and 2 of the 3 that answered ran to `MAX_TOKENS`
+  with runaway, invalid JSON.
+- `gemini-2.5-flash` answered 8 of 8 calls with valid JSON and the exact slide count. **Caveat:**
+  the probe used only the **first** key in the pool. On 2026-10-26, 2.5-flash returned 404 ("no
+  longer available to new users") for 6 of the 7 local keys, and only the first key could call
+  it. If that still holds, 2.5-flash runs on one key's quota.
+- **Before Phase 1 commits to 2.5-flash:** probe it on every key. If most still 404, either accept
+  single-key quota for slides or re-test 3.6-flash / `gemini-3.5-flash-lite` with this schema.
+  Note that `thinkingBudget: 512` did not reduce 3.6-flash's thinking on 2026-10-26.
+- **Implication:** slides need their **own endpoint setting** (e.g. `SLIDES_GEMINI_ENDPOINT`, in the
+  same pattern as `ATTACHMENT_GEMINI_ENDPOINT` / `ASSISTANT_GEMINI_ENDPOINT` in `server/src/index.js:150-262`)
+  and their **own `GeminiService` instance** with its own `maxOutputTokens`, rather than sharing
+  `gemini` or `attachmentGemini`.
+- Re-check availability across the pool's keys before Phase 1 ships.
+
+### 8.5 Rendering approach [Proposed]
+
+**Decision: HTML/CSS slides, not canvas or WebGL (D3).**
+- *Reasoning:* accessible, selectable text; KaTeX and **Indic script shaping** handled correctly by
+  the browser; reuses existing React diagram views; no dependency.
+- Fullscreen: `element.requestFullscreen()`, falling back to a fixed full-viewport overlay on
+  iPhone Safari (no element fullscreen there).
+- Wake Lock: `navigator.wakeLock.request('screen')`, re-acquired on `visibilitychange`. Degrade
+  silently where unsupported.
+- **[Existing]** No Fullscreen API or Wake Lock use exists anywhere in `client/src` today. This is
+  new UI work.
+
+### 8.6 Offline support [Proposed]
+
+- **[Existing]** The PWA caches the app shell; API calls are deliberately `NetworkOnly`
+  (`client/vite.config.ts:27-31`).
+- **[Proposed]** When a deck is opened, write its JSON to **IndexedDB**. Present reads from there
+  if the network fails. This is a deliberate, narrow cache of the teacher's own content, not a
+  change to the service-worker API policy. Clear it on logout (it is user data).
+- Diagrams are SVG from data, so an offline deck needs no network assets. A KaTeX font is already
+  bundled.
+
+### 8.7 Export strategy
+
+**PDF (MVP), D9:** reuse the print pipeline. Add `@page { size: landscape }`, one `SlideView` per
+printed page, and print-safe theme colours, scoped to the slides print view so existing print
+styles are untouched. No dependency. Shares well to WhatsApp.
+
+**PPTX (Phase 2; needs dependency approval):**
+- `pptxgenjs`, **dynamically imported** so its bundle (estimated 0.5 MB+, **[Assumption]**) loads
+  only on Export. Generated on the **client**, so the server does no CPU work or file storage.
+- Text → native, editable text boxes. Font names: Noto Sans / Noto Sans Devanagari / etc.
+  **PPTX cannot reliably embed fonts**, so a Hindi deck on a machine without the font falls back.
+  Test on **WPS Office** (common on Indian Android phones and cheap laptops) and PowerPoint.
+- KaTeX maths and diagrams → rasterised PNG (SVG → canvas). They are **not editable in
+  PowerPoint**. State this honestly in the UI.
+- Speaker notes → PPTX notes.
+
+**Google Slides:** no API integration. PPTX imports into Google Slides.
+
+### 8.8 Images and diagrams
+
+**Decision: no AI image generation in v1 (D10).**
+- *Reasoning:* no image model exists in the stack. The Learning Representation ADR
+  (`docs/learning-representation-system-adr.md` §1) rejected image generation because diffusion
+  models mislabel text and invent anatomical or technical detail. Images also cost money, need
+  moderation, and need blob storage that SQLite can't provide.
+- MVP visuals: the six grounded diagram types, plus a curated Lucide icon set for title and
+  activity slides.
+- Phase 3: teacher-uploaded images (a photo of a chart they drew, a textbook figure) once object
+  storage exists. Decorative AI images may come after that, **never for labelled scientific
+  diagrams**.
+
+### 8.9 Performance and scalability
+
+- SQLite's single writer is fine: decks are written rarely and are small. The planned Postgres
+  migration (`docs/postgres-migration-plan.md`) is **not** a prerequisite and must not be started
+  for this feature.
+- The cost driver is Gemini calls, not storage: 1–3 calls per deck plus a per-user daily budget.
+  Log call count, token counts, latency, language and outcome per deck (as Classroom Mode P7 does).
+- Latency of 11–30 s (measured, §10.1; plan for 30 s) is the UX risk: skeleton, `RunStatus`, Cancel (the abort
+  signal is already supported by `gemini.js`).
+- Thumbnails are scaled `SlideView`s, not images. Virtualise the filmstrip only above about 30
+  slides, which the 16-slide document limit prevents.
+
+---
+
+## 9. Technical Challenges & Risks
+
+### 9.1 Gemini output limits and token management (the main engineering risk)
+- **[Existing]** JSON mode **does not continue** a truncated response: the continuation loop
+  requires `!responseSchema` (`server/src/gemini.js:415-418`). A deck cut off at `MAX_TOKENS`
+  is unparseable JSON, which fails the request rather than truncating it gracefully.
+- **[Existing]** Output caps: `DEFAULT_MAX_OUTPUT_TOKENS = 8192` (`gemini.js:32`,
+  `LLM_MAX_OUTPUT_TOKENS` in `.env.example:70`); attachment calls use
+  `ATTACHMENT_LLM_MAX_OUTPUT_TOKENS=4096` (`.env.example:399`).
+- **Measured (Phase 0, §10.1; gemini-2.5-flash, topic source):**
+  - Visible output is small: about 1.1k tokens for 6 slides and 1.2–1.8k for 10 slides.
+  - Hindi costs only 1.03–1.32× English.
+  - **Thinking tokens dominate and vary a lot: 550–5,246 per call.** Output + thinking reached
+    **6,308**.
+  - Thinking tokens **are confirmed** to count against `maxOutputTokens` on 3.6-flash: both of its
+    cut-off calls stopped at 8,176 output + thinking against a cap of 8,192.
+  - On 2.5-flash this is a **HYPOTHESIS**: no call reached the cap. A Phase 1 check verifies it (§14).
+  - If it holds on 2.5-flash, the existing **4096 attachment cap would have truncated 2 of the 6
+    cells** (both 6-slide runs, at 6,308 and 5,050). The 8192 default fitted every 2.5-flash call.
+- **[Existing]** Production sends no `thinkingConfig` (`GENERATION_CONFIG`, `gemini.js:24-28`), so
+  thinking is unbounded by default.
+- **Mitigations, in order:**
+  1. A slides-only `GeminiService` instance with **`maxOutputTokens` of 10240** (about 1.5× the
+     largest observed 6,308). Do not raise the global caps.
+  2. Measure a `thinkingBudget` cap in Phase 1 to bound cost and latency. Not tested yet.
+  3. Slide-count caps and terse-bullet instructions.
+  4. Detect `finishReason: MAX_TOKENS` and return a clear, retryable error.
+  5. The split-call fallback (an outline call, then one content call per half of the deck) is
+     **not needed for 6–10-slide topic decks**. It is undecided for 14 slides and for generation
+     from pages.
+- Re-measure with the real Phase 1 prompt before fixing the caps. The Phase 0 prompt was a draft.
+
+### 9.2 Rate limits and model availability
+- Free tier: **20 requests/min** (from `docs/classroom-mode.md`). Keep 1–3 calls per deck, a
+  per-user daily budget, and the `SLIDES_ENABLED` kill switch.
+- Model availability is uncertain (§8.4). The key pool (`server/src/lib/geminiKeyPool.js`) helps
+  with quotas but not with a missing model.
+
+### 9.3 Validation
+- The model's JSON is untrusted: parse → maths repair → `sanitizeTextFields` → Zod `.strict()`
+  (structural invariants such as layout-specific required fields, which `responseSchema` can't
+  express) → diagram data against `RENDER_SPECS`.
+- PATCH saves are validated with the same document schema.
+- Don't weaken any validation to make a generation "pass" (CLAUDE.md §3).
+
+### 9.4 Offline support
+- The deck must work mid-lesson without Wi-Fi (§8.6). Risk: IndexedDB unavailable (private mode,
+  storage pressure) means presenting falls back to online-only. Wrap all access in try/catch.
+- Known pre-existing issue: on native mobile, `AuthContext.reconcile()` signs the user out after an
+  offline restart (README "Known Issue"). This matters if the native app later presents decks
+  offline.
+
+### 9.5 Performance
+- Bundle size: lazy-load the routes and export module.
+- Low-end phones: no animations beyond reveal-on-press; SVG diagrams; CSS-transform thumbnails.
+- Text overflow on small projectors: auto-fit with a minimum size and a split prompt.
+
+### 9.6 Product risks
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Most target teachers have **no projector or panel**, so the presenter goes unused | High | High | Teacher view and PDF are first-class; measure; Phase 0 validation |
+| Scope creep into a design tool | High | Medium | Fixed layouts; §11 written down |
+| Factual errors projected to 40 students carry more weight than in a private answer | Medium | High | Grounded generation from pages or plans; review before save; notes framed as the teacher's script |
+| PPTX fidelity (Indic fonts, rasterised maths, WPS quirks) | Medium | Medium | PDF first; label the limits; test on WPS and PowerPoint |
+| Overcrowded slides on washed-out projectors | High | Medium | Auto-fit, split, high-contrast themes |
+| iPhone fullscreen / Wake Lock gaps | Medium | Low | Overlay fallback; few target users are on iOS **[Assumption]** |
+| Native app portrait lock, no tablet layouts | Certain | Low if web-first | Web PWA presents; native view-only in Phase 2 |
+| Engineering load across three workspaces | Medium | Medium | Web only in MVP |
+
+---
+
+## 10. MVP Scope
+
+**Phase 0: validation (about 1 week, before any code).**
+- Interview or survey 10–20 active teachers: projector, TV or panel? How do you present today?
+  Would you use a phone teacher view? Which languages?
+- Check Generator and Classroom Mode usage analytics for lesson-plan demand.
+- Settle the Gemini model. Measure tokens and latency for a 6/10/14-slide deck in English and Hindi
+  with one throwaway script (not committed) against a test key. **Done 2026-11-11, see §10.1.**
+
+### 10.1 Phase 0 results (2026-11-11)
+
+**Method.** A throwaway probe, kept outside the repo and not committed, called the Gemini REST
+`generateContent` endpoint directly. `GeminiService` does not keep `usageMetadata`, so it could not
+be used for this.
+- Request mirrored `buildRequestBody`: `GENERATION_CONFIG` (temperature 0.7), `SAFETY_SETTINGS`,
+  JSON mode, and a draft deck `responseSchema` from §8.3 (8 layouts, `diagramIntent`, question,
+  notes). Slide count was forced with `minItems`/`maxItems`.
+- Prompt: rules in `systemInstruction` using the real `languageDirective(language, { structured: true })`;
+  topic, class and subject as delimited user content.
+- Test case: "Photosynthesis", Class 7, Science. `maxOutputTokens` 8192. One key from the pool.
+- 18 calls: 2 availability pings, 12 matrix cells, 4 repeats. Single run.
+
+**Availability.** Both `gemini-3.6-flash` (the configured `GEMINI_ENDPOINT` model) and
+`gemini-2.5-flash` answered a ping with 200.
+
+**Results, `gemini-2.5-flash`** (every call: HTTP 200, `finishReason: STOP`, valid JSON, exact
+slide count, ≤ 2 diagram slides, no bullet > 120 characters, no slide > 6 bullets, no notes
+> 600 characters):
+
+| Slides | Lang | Output tokens | Thinking tokens | Output + thinking | Latency |
+| --- | --- | --- | --- | --- | --- |
+| 6 | en | 1,062 | 5,246 | 6,308 | 29.6 s |
+| 6 | hi | 1,091 | 3,959 | 5,050 | 24.0 s |
+| 10 | en | 1,472 / 1,185 | 1,090 / 1,054 | 2,562 / 2,239 | 14.3 / 11.7 s |
+| 10 | hi | 1,835 / 1,561 | 1,888 / 550 | 3,723 / 2,111 | 18.8 / 11.1 s |
+| 14 | en, hi | — | — | — | **HTTP 400 `INVALID_ARGUMENT`** |
+
+The prompt was about 345 tokens. Layout order followed the teaching sequence in every successful
+deck (title → objectives → explanation → example → question → activity → summary).
+
+**Results, `gemini-3.6-flash`:**
+
+| Slides | Lang | Outcome |
+| --- | --- | --- |
+| 6 | en | 200 but **`MAX_TOKENS`**: 5,604 output + 2,572 thinking, 25,321 characters of runaway, **invalid JSON**, 40.7 s |
+| 6 | hi | 503 `UNAVAILABLE` |
+| 10 | en | 200 `STOP`, valid, 1,197 output + 2,269 thinking, 20.4 s. Teaching order broken: 4 question slides in a row, no activity or summary; 1 bullet over 120 characters |
+| 10 | hi | 200 but **`MAX_TOKENS`** (5,290 output + 2,886 thinking), invalid JSON, 43.2 s |
+| 10 | en, hi (repeat) | 503 `UNAVAILABLE` ×2 |
+| 14 | en, hi | HTTP 400 `INVALID_ARGUMENT` |
+
+**Conclusions and recommendations:**
+1. **Model: `gemini-2.5-flash`, provisionally.** Tested on the first pool key only; on 2026-10-26
+   most other keys returned 404 for it (§8.4). Use a slides-specific endpoint setting and
+   `GeminiService` instance. Do not use 3.6-flash for slides in its current state: 3 of 6 calls returned
+   503 and 2 of 3 answers were truncated, invalid JSON.
+2. **Output cap: 10240** on the slides instance. Thinking tokens, not slide text, decide the
+   budget. The 4096 attachment cap is too low for slides even before page images are added. That
+   last point assumes thinking counts toward the cap on 2.5-flash, which is confirmed only on
+   3.6-flash (§9.1). 10240 is above every total observed either way.
+3. **Latency: 11–30 s** on 2.5-flash (median about 16 s). Plan the skeleton/`RunStatus` UX for 30 s
+   and keep Cancel.
+4. **Hindi overhead is small** (1.03–1.32× English output). Other Indic scripts were not measured.
+5. **14-slide ("Long") decks are not validated.** Both models rejected that request with 400
+   `INVALID_ARGUMENT`; 6 and 10 were accepted.
+   - **HYPOTHESIS:** forcing the count with `minItems = maxItems = 14` over a nested item schema
+     exceeds Gemini's schema-complexity limits. The error message was deliberately not captured.
+   - Next step: drop `minItems`/`maxItems` from the `responseSchema`, ask for the count in the
+     prompt, enforce it in Zod, and re-test.
+   - Until that passes, the MVP offers **Short (6) and Standard (10)** only.
+6. **Split-call fallback: not needed** for 6–10-slide topic decks.
+7. **Per-user daily budget (proposal, needs product sign-off):** 20 decks per user per day, the same
+   figure as `ATTACHMENT_DAILY_BUDGET_PER_USER`. Each deck is 1–3 calls (§8.4).
+8. **Not measured:** generation from textbook pages (needs a real page photo or PDF), languages
+   other than en/hi, the diagram pass (calls 2–3), and `thinkingBudget` settings. Variance is
+   large, especially in thinking tokens, so treat all figures as order-of-magnitude.
+
+**Phase 1: MVP, web PWA (estimate: 3–4 weeks for one engineer, [Assumption]).** Everything below
+must ship, behind `SLIDES_ENABLED` / `VITE_SLIDES_ENABLED` (both default off):
+
+1. Generate from topic, class, subject and language.
+2. Generate from textbook pages (Snap-to-Lesson gates, limits and budget).
+3. Generate from a saved Lesson Plan (owner-checked server-side).
+4. 8 fixed layouts; up to 2 grounded diagrams; question slides with reveal; speaker notes.
+5. Structured editor on desktop/tablet: edit text, switch layout, reorder, delete, duplicate,
+   undo. Per-slide AI *Simplify* and *Regenerate* with preview → Apply.
+6. Phone (≤640px): list view, form-based text editing, delete and reorder.
+7. Fullscreen presenter: keyboard and clicker, swipe and tap zones, black screen, grid, jump to
+   slide, wake lock, iPhone overlay fallback.
+8. Offline presenting of an opened deck (IndexedDB).
+9. Phone landscape present and portrait teacher view.
+10. PDF export via print; WhatsApp share of the PDF.
+11. Library type `slides`: card, filter, open → deck viewer; Present, Edit, Duplicate, Export,
+    Delete.
+12. "Make slides from this" on Lesson Plan resources.
+13. Security and quality: Zod `.strict()` request and document schemas; delimited untrusted input;
+    exact-path rate limiters; per-user daily budget; owner-scoped 404s; server tests for auth,
+    flag-off 503, validation 400s, budget 429, not-yours 404, maths retry, `MAX_TOKENS` handling;
+    client tests for the editor reducer, presenter keys and gestures, and the reveal logic.
+14. Telemetry: calls, tokens, latency, language, length, outcome per generation; present/export
+    events (via the existing `Event` model / `client/src/lib/analytics.ts`, as fits).
+
+---
+
+## 11. Out of Scope (V1)
+
+| Excluded | Why |
+| --- | --- |
+| Freeform canvas editor (drag, resize, rotate, layers) | Months of work, poor on touch, worse results for teachers (D2) |
+| AI image generation | Mislabelled diagrams, cost, moderation, no blob storage (D10) |
+| Animations and transitions beyond reveal-on-press | No teaching value; slow on low-end devices |
+| Real-time collaboration / co-editing | No demand signal; complex on SQLite |
+| Templates marketplace, custom fonts | Design-tool scope |
+| Whole-textbook PDF upload | Gemini inline limits; the 3-file / 10-page cap stays |
+| PPTX import or editing existing decks | A different, hard problem |
+| Google Slides API integration | OAuth scope and maintenance; PPTX import covers it |
+| Student-facing live mode (polls on student phones) | Students in target schools don't have devices |
+| A sixth bottom-nav tab | No room on the phone bar (D7) |
+| PPTX export, presenter second window | Phase 2 |
+| Native mobile slides | Phase 2 |
+| Postgres migration | Not sanctioned (CLAUDE.md §4); not needed |
+
+---
+
+## 12. Future Roadmap
+
+**Phase 2: only if the MVP metrics in §13 are met.**
+- PPTX export (`pptxgenjs`, lazy-loaded; **dependency approval required**).
+- Presenter view on a second window (notes, next slide, timer).
+- "Slides → Exit ticket" (deck text as source to the existing assessment generator).
+- Coach "Make slides" chip, grounded on the answer.
+- Bilingual slide option (e.g. Hindi body with English key terms) for English-medium transitions.
+- Native mobile app: Library support for `slides`, deck viewer, teacher view; landscape presenting
+  only if justified (`expo-screen-orientation`, approval required; follow `mobile/AGENTS.md`).
+- More per-slide AI assist: *Add an example*, *Translate*, *Make it a question*.
+
+**Phase 3**
+- Pen/highlighter annotation for tablets and Android smart panels.
+- Teacher image uploads (object storage + migration; never bytes in SQLite).
+- Classroom Mode "Slides" artifact (cost review first).
+- Optional decorative AI images; never labelled diagrams.
+- Group Library decks by class and subject.
+
+---
+
+## 13. Success Metrics
+
+Measured over 4–6 weeks after enabling the MVP for a pilot group.
+
+| Metric | Definition | Target / decision use |
+| --- | --- | --- |
+| Generation success rate | Successful decks ÷ attempts, by source (topic/pages/plan) and language | ≥ 90%. Below that, fix token and validation issues before expanding |
+| Save rate | Saved decks ÷ generated decks | Shows content quality |
+| Edit depth | Slides edited per saved deck; AI-assist applies | Heavy rewriting means the prompts need work |
+| **Classroom use rate (go/no-go)** | Teachers who **present or export** a deck ÷ teachers who generated one | **≥ ~25%** → proceed to Phase 2 |
+| Presenter mode mix | Fullscreen (desktop/panel) vs phone landscape vs portrait teacher view vs PDF | If teacher view or PDF dominates, invest there and **drop PPTX** |
+| Presentation completion | Sessions reaching the last slide; median session length | Real teaching vs a quick look |
+| Repeat use | Teachers creating a second deck within 14 days | Habit formation |
+| Offline resilience | Present sessions that continued across a network loss | Validates the offline cache |
+| Cost per deck | Gemini calls and tokens per deck, per language | Sets the daily budget; compare with Classroom Mode |
+| Qualitative | 5–10 teacher interviews after the pilot | Classroom reality check |
+
+---
+
+## 14. Implementation Checklist
+
+Run each workspace's gate from `CLAUDE.md` §1 after each group of tasks. Don't commit without being
+asked; use a feature branch (`feat/teaching-slides-*`).
+
+### Phase 0: Validation
+- [ ] Teacher hardware and usage survey (10–20 teachers). Product owner; not started
+- [x] Choose the Gemini model provisionally: `gemini-2.5-flash` (§10.1). Tested on the first key only
+- [ ] Probe 2.5-flash on every pool key (on 2026-10-26, 6 of 7 returned 404); fall back per §8.4 if needed
+- [ ] Verify on 2.5-flash that thinking counts against `maxOutputTokens` (one call with the cap just above visible output; check `finishReason`)
+- [x] Measure tokens and latency per length × language (EN, HI) for topic source (§10.1)
+- [ ] Re-test 14-slide decks without `minItems`/`maxItems` (§10.1 item 5)
+- [ ] Measure generation from textbook pages. Needs a real page photo or PDF
+- [x] Decide output caps from the measurements: 10240 on a slides-only instance (§9.1)
+- [ ] Confirm the per-user daily budget. Proposed 20 decks/day; needs product sign-off
+
+### Server (`server/`)
+- [ ] `readSlidesFlags(env)` in `server/src/lib/flags.js` (`SLIDES_ENABLED`, budget knob); document in `server/.env.example`
+- [ ] `server/src/lib/slideDeckSchema.js`: Zod `.strict()` document schema (layouts, caps, diagram data via `RENDER_SPECS`)
+- [ ] Request schemas (`generateSlides`, `generateSlidesFromSource`), closed vocabularies, drift guard with the client config
+- [ ] `server/src/lib/slidesPrompt.js`: system instruction (trusted) + delimited user content; `responseSchema`; Markdown renderer for `content`
+- [ ] `POST /api/resources/generate-slides` (topic + lesson-plan source via `findOwned`)
+- [ ] `POST /api/resources/generate-slides-from-source` (attachment middleware chain + `extraGate`)
+- [ ] Diagram pass: ≤ 2 calls via the Learning Representation renderer grounded on slide text
+- [ ] `MAX_TOKENS` detection → clear retryable error; split-call fallback if Phase 0 shows it's needed
+- [ ] Add `'slides'` to `RESOURCE_TYPES` and labels (`resources.js:54, 63, 127`); validate `structured` on POST/PATCH for `slides`
+- [ ] Exact-path rate limiters for both new routes in `server/src/index.js`
+- [ ] Per-user daily budget (like `LEARNING_REPRESENTATION_DAILY_BUDGET_PER_USER`)
+- [ ] Telemetry logs (requestId, calls, tokens, latency, language, outcome; no content)
+- [ ] Tests (`server/test/`): auth 401, flag off 503, invalid 400s, budget 429, not-yours 404 for lesson-plan source, file validation, maths retry, schema rejection, `MAX_TOKENS`, PATCH validation
+- [ ] Gate: `npx prisma generate` → `npm run lint` → `npm test`
+
+### Client (`client/`)
+- [ ] `VITE_SLIDES_ENABLED` in `client/src/config.ts`; `'slides'` in `ResourceType` and `RESOURCE_TYPE_META`
+- [ ] `client/src/lib/slides.ts` (types, API)
+- [ ] `SlideView` (1920×1080 logical, CSS-transform scaling, 8 layouts, KaTeX, diagram views, themes)
+- [ ] Generation page (Generator top-level choice → `/slides/new`), reusing the Snap-to-Lesson picker
+- [ ] `SlideEditor` (reducer + undo; filmstrip, canvas, panel; bottom sheet 641–900px; list + form ≤640px)
+- [ ] Per-slide AI assist with preview → Apply; unsaved-changes guard
+- [ ] `PresentMode` (fullscreen + iPhone overlay fallback, keys, swipe/tap zones, black screen, grid, jump, wake lock, reveal)
+- [ ] Phone landscape present + portrait teacher view
+- [ ] IndexedDB offline copy; cleared on logout
+- [ ] PDF export (landscape print view, scoped CSS); WhatsApp share
+- [ ] Library: card, filter, open → deck viewer; Duplicate
+- [ ] "Make slides from this" on lesson plans in `ResourceView` / `ResourceWorkspace`
+- [ ] Lazy-load the slides routes
+- [ ] Tests: reducer, keyboard and gesture handlers, reveal, layout rendering, flag off hides entry points
+- [ ] Manual QA on a real projector, an Android panel/tablet, a low-end Android phone, and iPhone Safari
+- [ ] Gate: `npm run lint` → `npm test` → `npm run build` (Node 20; Node 26 has 53 known unrelated localStorage failures)
+
+### Mobile (`mobile/`), minimum even in MVP
+- [ ] Add `'slides'` to `mobile/src/config.ts` and `mobile/src/types/index.ts` so an unknown type doesn't break the native Library (read `mobile/AGENTS.md` first)
+- [ ] Gate: `npm run lint` → `npm run typecheck` → `npm test`
+
+### Docs
+- [ ] Update this README's status table and the decision log as decisions change
+- [ ] Add the feature to the project `README.md` Key Features once shipped
+
+---
+
+## 15. Decision Log
+
+| ID | Decision | Alternatives rejected | Reasoning |
+| --- | --- | --- | --- |
+| D1 | Store decks in `Resource` (`type: 'slides'`, JSON in `structured`) | New `Deck`/`Slide` tables | No migration; reuses ownership, Library, search; precedent from assessments |
+| D2 | Layout-based structured editor | Freeform PowerPoint-style canvas | Teachers edit content, not positions; months of work saved; better results; touch-friendly |
+| D3 | One HTML/CSS `SlideView` for every surface | Canvas/WebGL; separate renderers per surface | Identical output everywhere; Indic shaping, KaTeX, accessibility; no dependency |
+| D4 | 8 fixed teaching layouts | Arbitrary layouts / templates | Matches NCERT lesson flow; predictable AI output; bounded schema |
+| D5 | Tablets and panels via the web PWA | Native tablet app | Native is portrait-locked with no tablet layouts; panels run Chrome |
+| D6 | Mobile as companion (generate, text edit, present, teacher view) | Full mobile editor; no mobile at all | Phone is often the only device; full editing is impractical at 360px |
+| D7 | Entry inside Generator; no new bottom-nav tab | Sixth nav item | The phone bar is full |
+| D8 | 1 content call + ≤ 2 grounded diagram calls | Per-slide calls; unlimited diagrams | Free tier 20 RPM; cost; below Classroom Mode's 4 calls |
+| D9 | PDF in MVP, PPTX in Phase 2 | PPTX in MVP | PDF needs no dependency and fits WhatsApp; PPTX value unproven, with fidelity issues |
+| D10 | No AI image generation in v1 | AI illustrations per slide | Accuracy (ADR), cost, moderation, storage |
+| D11 (2026-11-11, Phase 0) | Slides use `gemini-2.5-flash` (provisional: first key only, pending a per-key probe) on their own `GeminiService` instance (cap 10240). MVP lengths are 6 and 10; 14 is paused | Sharing `gemini`/`attachmentGemini`; using the configured 3.6-flash; keeping Long (14) | Measured (§10.1): 3.6-flash gave 503s and runaway invalid JSON; output + thinking reached 6,308, above the 4096 attachment cap if thinking counts toward the cap on 2.5-flash (confirmed on 3.6-flash); 14-slide requests were rejected with 400 on both models |
+
+---
+
+## 16. Assumptions and Open Questions (to validate)
+
+1. **What share of target teachers have a projector, TV or smart panel?** This decides the
+   presenter's value. Unknown.
+2. **Token use per deck: measured for topic source** (§10.1). Output is about 1.1–1.8k tokens;
+   thinking adds 0.5–5.2k; Hindi is 1.03–1.32× English. Still unmeasured: page sources, other Indic
+   languages, 14 slides, and the real Phase 1 prompt.
+3. **Generation latency: measured** at 11–30 s on 2.5-flash (§10.1). One run, so variance is
+   unknown beyond that range.
+4. **Which Gemini model: `gemini-2.5-flash`, provisionally** (§10.1). It was tested on the first
+   key only; on 2026-10-26, 6 of 7 keys returned 404 for it. Probe every key before Phase 1 ships.
+5. **Deck size** of 10–30 KB JSON is an estimate.
+6. **`pptxgenjs` bundle size** (0.5 MB+) and its rendering in WPS Office are unverified.
+7. **iOS share** among target teachers is assumed small.
+8. **MVP effort** of 3–4 engineer-weeks is an estimate.
+9. **Missing limiters** on `/generate-lesson-plan` and `/generate-set` (observed in
+   `server/src/index.js`); confirm whether that is intentional. Not changed by this feature.
+10. **Snap-to-Lesson is off by default** (`ATTACHMENTS_ENABLED=false`, `SOURCE_GENERATION_ENABLED`
+    off). Slides-from-pages inherits that rollout state.
+11. **Competitor details** (§17) are from general knowledge as of mid-2026, not freshly
+    researched.
+
+The investigation did **not** run the app, call Gemini, or test on devices.
+
+---
+
+## 17. Competitive Analysis (reference)
+
+| Product | Strength | Weakness for an Indian government-school teacher |
+| --- | --- | --- |
+| Microsoft PowerPoint | Full control; the standard format; presenter view | Licence cost; blank page; Copilot paid and English-first; heavy on low-end laptops |
+| Google Slides | Free, cloud, collaborative; Gemini "Help me create" in Workspace tiers | Needs a Google account and steady internet; not curriculum-aware; weak Indic generation |
+| Canva Presentations | Templates; Magic Design; free for education | Design-first (time spent on looks); heavy on cheap phones; generic content |
+| Gamma | Fast AI outline → cards; layout-based editing (closest to this plan) | English-centric; paid export without branding; not syllabus-aware; online only |
+| Others (Beautiful.ai, Tome, SlidesGPT, MagicSchool, Brisk) | Fast generation; teacher prompts (MagicSchool) | US curriculum; no NCERT structure; no Indic-first support; no offline use |
+
+**Where SarasTech can win:**
+1. NCERT/state-board pedagogy built in (objectives → previous knowledge → explanation → example →
+   check → blackboard summary → home assignment), matching the format in `lessonPlanSchema.js`
+   that head teachers and DIET inspectors recognise.
+2. Indian languages first (9 languages + Hinglish), correct script rendering, bilingual option.
+3. Photograph the textbook page → slides grounded on **that** page.
+4. One topic → a matching plan, slides and assessment.
+5. Works on a cheap phone in a classroom with no projector: teacher view, blackboard slide,
+   offline presenting, WhatsApp PDF.
+6. Accurate grounded diagrams, not hallucinated pictures. A trust feature to market.
+
+**Do not compete on** design polish, template count, animations or collaboration.
