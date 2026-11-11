@@ -19,13 +19,19 @@ export interface ListResourcesParams {
   q?: string;
   /** Only resources saved from this query/turn; Classroom Mode uses it to see which artifacts are already saved. */
   sourceQueryId?: string;
+  /** Most rows to return, newest first. The server defaults to 50 and caps at MAX_LIST_LIMIT. */
+  limit?: number;
 }
+
+// Mirrors the cap in GET /api/resources (server/src/routes/resources.js): a larger value is clamped there.
+export const MAX_LIST_LIMIT = 100;
 
 export async function listResources(params: ListResourcesParams = {}): Promise<LibraryResource[]> {
   const search = new URLSearchParams();
   if (params.type) search.set('type', params.type);
   if (params.q) search.set('q', params.q);
   if (params.sourceQueryId) search.set('sourceQueryId', params.sourceQueryId);
+  if (params.limit) search.set('limit', String(params.limit));
   const qs = search.toString();
   const data = await api<{ resources: LibraryResource[] }>(`/resources${qs ? `?${qs}` : ''}`);
   return data.resources;

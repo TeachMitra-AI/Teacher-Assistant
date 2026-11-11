@@ -7,7 +7,9 @@ import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { useOnboardingTip } from '../hooks/useOnboardingTip';
 import { listResources, deleteResource } from '../lib/resources';
-import { RESOURCE_TYPES, RESOURCE_TYPE_META, resourceTypeMeta } from '../config';
+import { parseDeck } from '../lib/slides';
+import SlideView from '../components/slides/SlideView';
+import { LIBRARY_FILTER_TYPES, RESOURCE_TYPE_META, resourceTypeMeta } from '../config';
 import { ApiError } from '../api';
 import type { LibraryResource, ResourceType } from '../types';
 
@@ -108,7 +110,7 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
             >
               All
             </button>
-            {RESOURCE_TYPES.map((t) => {
+            {LIBRARY_FILTER_TYPES.map((t) => {
               const Icon = RESOURCE_TYPE_META[t].icon;
               return (
                 <button
@@ -161,6 +163,8 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
           <ul className="library-grid">
             {items.map((item) => {
               const Icon = resourceTypeMeta(item.type).icon;
+              // A deck shows its first slide instead of a text snippet; one this build can't read falls back to the snippet.
+              const deck = item.type === 'slides' ? parseDeck(item.structured) : null;
               return (
                 <li key={item.id} className="library-card">
                   <button className="library-card-main" onClick={() => navigate(`/library/${item.id}`)}>
@@ -168,11 +172,17 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
                       <Icon size={14} aria-hidden="true" />
                       {resourceTypeMeta(item.type).label}
                     </span>
+                    {deck && (
+                      <span className="library-card-thumb">
+                        <SlideView slide={deck.slides[0]} theme={deck.theme} thumbnail />
+                      </span>
+                    )}
                     <span className="library-card-title">{item.title}</span>
-                    {item.content && <span className="library-card-snippet">{snippet(item.content)}</span>}
+                    {!deck && item.content && <span className="library-card-snippet">{snippet(item.content)}</span>}
                     <span className="library-card-meta">
                       {[item.grade, item.subject].filter(Boolean).join(' · ')}
                       {(item.grade || item.subject) && ' • '}
+                      {deck && `${deck.slides.length} slides • `}
                       {formatDate(item.updatedAt)}
                     </span>
                   </button>

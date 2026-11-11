@@ -1,0 +1,45 @@
+// Teaching Slides with VITE_SLIDES_ENABLED off: a saved deck still opens in the deck viewer, but Duplicate isn't
+// offered, because creating a deck is server-gated and would only answer 503. The flag is forced off rather than read
+// from the ambient env, so a developer's local client/.env can't change the result (as in GeneratorPage.test.tsx).
+import { describe, expect, test, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import ResourceView from './ResourceView';
+import * as resourcesLib from '../lib/resources';
+
+vi.mock('../components/TopBar', () => ({ default: () => null }));
+vi.mock('../components/Toast', () => ({ useToast: () => ({ show: vi.fn() }) }));
+vi.mock('../config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config')>()), SLIDES_ENABLED: false }));
+vi.mock('../lib/resources', async (importOriginal) => {
+  const actual = await importOriginal<typeof resourcesLib>();
+  return { ...actual, getResource: vi.fn(), deleteResource: vi.fn() };
+});
+
+const DECK = {
+  version: 1,
+  theme: 'classic_cream',
+  aspect: '16:9',
+  meta: { grade: 'Class 7', subject: 'Science', language: 'en', topic: 'Photosynthesis', source: 'topic' },
+  slides: [{ id: 's_01', layout: 'title', title: 'Photosynthesis' }],
+};
+
+describe('ResourceView — slides flag off', () => {
+  test('a saved deck still opens in the viewer, without Duplicate', async () => {
+    vi.mocked(resourcesLib.getResource).mockResolvedValueOnce({
+      id: 'r1', type: 'slides', title: 'Plants deck', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '', structured: JSON.stringify(DECK), sourceQueryId: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+    render(
+      <MemoryRouter initialEntries={['/library/r1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('region', { name: 'Slide 1 of 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
+  });
+});

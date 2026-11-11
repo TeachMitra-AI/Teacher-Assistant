@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Pencil } from 'lucide-react';
+import { ArrowLeft, Trash2, Pencil, Copy } from 'lucide-react';
 import TopBar from '../components/TopBar';
+import DeckViewer from '../components/slides/DeckViewer';
 import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatResponse } from '../lib/format';
 import { getResource, deleteResource } from '../lib/resources';
-import { resourceTypeMeta } from '../config';
+import { duplicateDeck, parseDeck } from '../lib/slides';
+import { resourceTypeMeta, SLIDES_ENABLED } from '../config';
 import { ApiError } from '../api';
 import type { LibraryResource } from '../types';
 
@@ -50,7 +52,24 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
     }
   }
 
+  const [duplicating, setDuplicating] = useState(false);
+  async function handleDuplicate() {
+    if (!resource || duplicating) return;
+    setDuplicating(true);
+    try {
+      const copy = await duplicateDeck(resource);
+      show('Copy saved to your library', 'success');
+      navigate(`/library/${copy.id}`);
+    } catch (err) {
+      show(err instanceof ApiError ? err.message : 'Could not duplicate', 'error');
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
   const TypeIcon = resource ? resourceTypeMeta(resource.type).icon : null;
+  // A deck this build can't read (malformed, or a newer version) falls back to its server-rendered Markdown below.
+  const deck = resource?.type === 'slides' ? parseDeck(resource.structured) : null;
 
   return (
     <div className="page">
@@ -101,6 +120,13 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                     <Pencil size={15} aria-hidden="true" /> Edit
                   </button>
                 )}
+                {/* Creating a deck is server-gated by SLIDES_ENABLED, so with the feature off Duplicate would only 503.
+                    Viewing a saved deck stays available either way. */}
+                {deck && SLIDES_ENABLED && (
+                  <button type="button" className="btn-outline" onClick={handleDuplicate} disabled={duplicating}>
+                    <Copy size={15} aria-hidden="true" /> Duplicate
+                  </button>
+                )}
                 <button
                   type="button"
                   className="icon-btn resource-doc-delete"
@@ -113,10 +139,14 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
               </div>
             </header>
 
-            <div
-              className="response-body resource-doc-body"
-              dangerouslySetInnerHTML={{ __html: formatResponse(resource.content || '') }}
-            />
+            {deck ? (
+              <DeckViewer key={resource.id} deck={deck} />
+            ) : (
+              <div
+                className="response-body resource-doc-body"
+                dangerouslySetInnerHTML={{ __html: formatResponse(resource.content || '') }}
+              />
+            )}
           </article>
         )}
       </main>

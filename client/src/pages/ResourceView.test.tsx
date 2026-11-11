@@ -2,9 +2,18 @@
 // without the Edit button: the Markdown workspace can't edit a deck, and the server rejects a text-only save of one.
 import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ResourceView from './ResourceView';
 import * as resourcesLib from '../lib/resources';
+import * as slidesLib from '../lib/slides';
+
+vi.mock('../lib/slides', async (importOriginal) => {
+  const actual = await importOriginal<typeof slidesLib>();
+  return { ...actual, duplicateDeck: vi.fn() };
+});
+// Duplicate is offered only with the client flag on; the flag-off case is ResourceView.slidesFlagOff.test.tsx.
+vi.mock('../config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config')>()), SLIDES_ENABLED: true }));
 
 vi.mock('../components/TopBar', () => ({ default: () => null }));
 vi.mock('../components/Toast', () => ({ useToast: () => ({ show: vi.fn() }) }));
@@ -49,5 +58,73 @@ describe('ResourceView — resource types', () => {
   test('an unknown type renders with the General Resource label instead of crashing', async () => {
     renderView('something_new');
     expect(await screen.findByText('General Resource')).toBeInTheDocument();
+  });
+});
+
+// Slice 3: a deck this build can read opens in the deck viewer, with Duplicate; anything else keeps the Markdown view.
+describe('ResourceView — slide decks', () => {
+  const DECK = {
+    version: 1,
+    theme: 'dark_blue',
+    aspect: '16:9',
+    meta: { grade: 'Class 7', subject: 'Science', language: 'en', topic: 'Photosynthesis', source: 'topic' },
+    slides: [
+      { id: 's_01', layout: 'title', title: 'Photosynthesis' },
+      { id: 's_02', layout: 'explain', title: 'Inputs', bullets: ['Sunlight'] },
+    ],
+  };
+
+  function renderDeck(structured: string | null) {
+    mockedResources.getResource.mockResolvedValueOnce({
+      id: 'r1', type: 'slides', title: 'Plants deck', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '# Photosynthesis\n\n## 1. Markdown fallback', structured, sourceQueryId: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+    return render(
+      <MemoryRouter initialEntries={['/library/r1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  test('opens the deck viewer instead of the Markdown, still with no Edit button', async () => {
+    renderDeck(JSON.stringify(DECK));
+    expect(await screen.findByRole('region', { name: 'Slide 1 of 2' })).toBeInTheDocument();
+    expect(screen.queryByText('1. Markdown fallback')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
+  });
+
+  test('Duplicate saves a copy and opens it', async () => {
+    vi.mocked(slidesLib.duplicateDeck).mockResolvedValueOnce({ id: 'r2' } as never);
+    renderDeck(JSON.stringify(DECK));
+    // The copy the page loads once it navigates to /library/r2.
+    mockedResources.getResource.mockResolvedValueOnce({
+      id: 'r2', type: 'slides', title: 'Copy of Plants deck', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '', structured: JSON.stringify(DECK), sourceQueryId: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+
+    await userEvent.click(await screen.findByRole('button', { name: /duplicate/i }));
+
+    expect(slidesLib.duplicateDeck).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1', type: 'slides' }));
+    expect(await screen.findByRole('heading', { name: 'Copy of Plants deck' })).toBeInTheDocument();
+    expect(mockedResources.getResource).toHaveBeenLastCalledWith('r2');
+  });
+
+  test('a page re-render (here, Duplicate in progress) keeps the slide the teacher is on', async () => {
+    vi.mocked(slidesLib.duplicateDeck).mockReturnValueOnce(new Promise(() => {}));
+    renderDeck(JSON.stringify(DECK));
+    await userEvent.click(await screen.findByRole('button', { name: 'Next slide' }));
+    await userEvent.click(screen.getByRole('button', { name: /duplicate/i }));
+    expect(screen.getByRole('button', { name: /duplicate/i })).toBeDisabled();
+    expect(screen.getByRole('region', { name: 'Slide 2 of 2' })).toBeInTheDocument();
+  });
+
+  test('a deck this build cannot read falls back to its Markdown, with no Duplicate', async () => {
+    renderDeck('{"version":9}');
+    expect(await screen.findByText('1. Markdown fallback')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument();
   });
 });

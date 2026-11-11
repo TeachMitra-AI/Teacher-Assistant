@@ -23,6 +23,12 @@ vi.mock('../auth', () => ({
   }),
 }));
 
+// Slides filter pinned off (flag-on case: LibraryPage.slidesFlag.test.tsx), so a local client/.env can't change results.
+vi.mock('../config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../config')>();
+  return { ...actual, SLIDES_ENABLED: false, LIBRARY_FILTER_TYPES: actual.RESOURCE_TYPES };
+});
+
 vi.mock('../lib/resources', async (importOriginal) => {
   const actual = await importOriginal<typeof resourcesLib>();
   return { ...actual, listResources: vi.fn(), deleteResource: vi.fn() };
@@ -92,10 +98,31 @@ describe('LibraryPage — resource types', () => {
     expect(screen.getAllByText('General Resource').length).toBeGreaterThan(0);
   });
 
-  test('offers no Slides filter chip until the slides UI ships', async () => {
+  test('offers no Slides filter chip while VITE_SLIDES_ENABLED is off (the default)', async () => {
     mockedResources.listResources.mockResolvedValueOnce([]);
     renderPage();
     await screen.findByRole('button', { name: /lesson plan/i });
     expect(screen.queryByRole('button', { name: /^slides$/i })).not.toBeInTheDocument();
+  });
+
+  // Slice 3: a readable deck shows its first slide and slide count instead of a Markdown snippet.
+  test('a deck card shows its first slide and slide count, not a text snippet', async () => {
+    const deck = {
+      version: 1, theme: 'classic_cream', aspect: '16:9',
+      meta: { grade: 'Class 7', subject: 'Science', language: 'en', topic: 'Photosynthesis', source: 'topic' },
+      slides: [
+        { id: 's_01', layout: 'title', title: 'First slide title' },
+        { id: 's_02', layout: 'summary', title: 'Board', bullets: ['Light'] },
+      ],
+    };
+    mockedResources.listResources.mockResolvedValueOnce([
+      { ...(row('r2', 'slides', 'Photosynthesis deck') as object), content: '# Snippet text', structured: JSON.stringify(deck) } as never,
+    ]);
+    const { container } = renderPage();
+
+    expect(await screen.findByText('Photosynthesis deck')).toBeInTheDocument();
+    expect(container.querySelector('.library-card-thumb')?.textContent).toContain('First slide title');
+    expect(screen.getByText(/2 slides/)).toBeInTheDocument();
+    expect(screen.queryByText(/Snippet text/)).not.toBeInTheDocument();
   });
 });

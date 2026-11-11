@@ -7506,3 +7506,95 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 /* The mobile recording's bottom tab bar is part of the story, so the pause
    control sits in the empty middle of the app header instead of over it. */
 .home-tour-stage--mobile .home-tour-toggle { top: 0.6rem; right: auto; bottom: auto; left: 50%; margin-left: -17px; opacity: 1; }
+
+/* ---- Teaching Slides (docs/features/teaching-slides/README.md) -------------------------------------------------
+   A slide is laid out on a fixed 1920x1080 canvas (SlideView.tsx) and scaled into .slide-frame with a transform, so
+   sizes below are in canvas pixels. Body text never goes below 28px at 1080p (§6.5). Slide themes are projector themes
+   with their own fixed colours, independent of the app's light/dark mode; the controls around them use app tokens. */
+.slide-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: #000;
+}
+.slide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  box-sizing: border-box;
+  padding: 90px 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  font-family: 'Noto Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+  font-size: 44px;
+  line-height: 1.35;
+  overflow: hidden;
+}
+.slide-theme-classic_cream { background: #fbf6e9; color: #2b2622; --slide-accent: #b45309; --slide-soft: #f1e6cc; }
+.slide-theme-dark_blue { background: #0f2747; color: #ffffff; --slide-accent: #ffd166; --slide-soft: #1b3a63; }
+.slide-theme-high_contrast { background: #000000; color: #ffffff; --slide-accent: #ffff00; --slide-soft: #222222; }
+.slide h1, .slide h2, .slide p, .slide ul, .slide ol { margin: 0; }
+.slide-heading { font-size: 68px; line-height: 1.15; font-weight: 700; color: var(--slide-accent); }
+.slide-title-layout { margin: auto 0; display: flex; flex-direction: column; gap: 40px; }
+.slide-heading-hero { font-size: 104px; }
+.slide-subtitle { font-size: 52px; opacity: 0.85; }
+.slide-text { font-size: 44px; }
+.slide-bullets { padding-left: 1.2em; display: flex; flex-direction: column; gap: 22px; }
+.slide-bullets li::marker { color: var(--slide-accent); }
+.slide-example-box { background: var(--slide-soft); border-left: 12px solid var(--slide-accent); padding: 28px 36px; border-radius: 12px; }
+.slide-columns { display: flex; gap: 60px; flex: 1; min-height: 0; }
+.slide-column-text { flex: 1; display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+/* The diagram views are sized for the app (rem units); zoom brings them up to canvas scale. */
+.slide-diagram { flex: 1.2; min-width: 0; background: #ffffff; color: #1f2430; border-radius: 16px; padding: 16px; overflow: hidden; zoom: 2.2; }
+.slide-diagram-loading { width: 100%; height: 100%; }
+.slide-question { display: flex; flex-direction: column; gap: 30px; }
+.slide-question-prompt { font-size: 52px; font-weight: 600; }
+.slide-options { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; }
+.slide-options li { display: flex; gap: 20px; align-items: baseline; }
+.slide-option-letter { font-weight: 700; color: var(--slide-accent); min-width: 1.2em; }
+.slide-answer { background: var(--slide-soft); padding: 24px 32px; border-radius: 12px; font-size: 46px; }
+.slide-answer-label { font-weight: 700; color: var(--slide-accent); }
+
+/* Deck viewer */
+.deck-viewer { display: flex; flex-direction: column; gap: 0.85rem; outline: none; }
+.deck-viewer:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; border-radius: var(--radius-sm); }
+.deck-viewer-controls { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.deck-viewer-controls .btn-outline { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.deck-viewer-counter { font-variant-numeric: tabular-nums; color: var(--text-muted); min-width: 4.5em; text-align: center; }
+.deck-viewer-reveal { margin-left: auto; }
+.deck-viewer-notes { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; }
+.deck-viewer-notes-label { display: block; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 0.25rem; }
+.deck-viewer-notes p { margin: 0; }
+.deck-viewer-strip { list-style: none; margin: 0; padding: 0 0 0.25rem; display: flex; gap: 0.5rem; overflow-x: auto; }
+.deck-viewer-thumb { position: relative; width: 132px; flex: none; padding: 0; border: 2px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.deck-viewer-thumb.active { border-color: var(--orange); }
+.deck-viewer-thumb:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.deck-viewer-thumb-number { position: absolute; bottom: 4px; left: 6px; font-size: 0.7rem; font-weight: 700; background: rgba(0, 0, 0, 0.6); color: #fff; border-radius: 4px; padding: 0 4px; }
+.slide-frame-thumb { border-radius: 6px; }
+
+/* Library card thumbnail */
+.library-card-thumb { display: block; width: 100%; max-width: 280px; }
+
+/* Generator <-> Teaching Slides switch and the generation page */
+.generator-mode-switch { display: inline-flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 1rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.generator-mode-link { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 8px; color: var(--text-muted); text-decoration: none; font-weight: 600; font-size: 0.9rem; min-height: 40px; }
+.generator-mode-link:hover { color: var(--text); }
+.generator-mode-link.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.slides-hint { color: var(--text-muted); font-size: 0.9rem; }
+.slides-include-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem 1rem; }
+.slides-include-option { display: flex; align-items: center; gap: 0.5rem; min-height: 40px; }
+.slides-include-option input { width: 18px; height: 18px; }
+.slides-generate-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.slides-result { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.slides-save-row { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
+.slides-title-field { flex: 1; min-width: 220px; }
+@media (max-width: 640px) {
+  .deck-viewer-thumb { width: 104px; }
+  .deck-viewer-reveal { margin-left: 0; }
+  .slides-save-row > .btn-primary, .slides-save-row > .btn-outline { flex: 1; }
+}

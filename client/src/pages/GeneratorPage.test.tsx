@@ -14,7 +14,7 @@ vi.mock('../components/TopBar', () => ({ default: () => null }));
 
 vi.mock('../config', async (importOriginal) => {
   const actual = await importOriginal<typeof configLib>();
-  return { ...actual, STRUCTURED_QUESTIONS_ENABLED: false, SOURCE_GENERATION_ENABLED: false };
+  return { ...actual, STRUCTURED_QUESTIONS_ENABLED: false, SOURCE_GENERATION_ENABLED: false, SLIDES_ENABLED: false };
 });
 
 vi.mock('../auth', () => ({
@@ -55,6 +55,12 @@ beforeEach(() => {
 });
 
 describe('GeneratorPage — legacy fallback (STRUCTURED_QUESTIONS_ENABLED off)', () => {
+  test('with SLIDES_ENABLED off, there is no Teaching Slides switch (flag on: GeneratorPage.slides.test.tsx)', () => {
+    renderPage();
+    expect(screen.queryByRole('link', { name: /teaching slides/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'What to create' })).not.toBeInTheDocument();
+  });
+
   test('with SOURCE_GENERATION_ENABLED off, there is no textbook page picker', () => {
     renderPage();
     expect(screen.queryByText('From textbook page (optional)')).not.toBeInTheDocument();

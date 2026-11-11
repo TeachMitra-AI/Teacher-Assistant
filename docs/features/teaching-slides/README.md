@@ -11,8 +11,8 @@
 | Field | Value |
 | --- | --- |
 | Feature | Teaching Slides (Hindi: शिक्षण स्लाइड) |
-| Status | **Phase 1 in progress: Slice 1 (server foundation) implemented, gated and reviewed, behind `SLIDES_ENABLED` (off); committed on `docs/teaching-slides-plan` (PR #182, into `main`) alongside the plan, awaiting human review and merge. No slides UI yet.** Phase 0 technical measurement **done** for topic-based generation (2026-11-11, §10.1); the teacher survey, the 14-slide length, generation from pages and the per-key model probe are still open. Live status: [Progress](#progress-living-section). |
-| Feature flags (proposed) | `SLIDES_ENABLED` (server kill switch) + `VITE_SLIDES_ENABLED` (client UI), both default **off** |
+| Status | **Phase 1 in progress: Slices 1–2 (server) committed and pushed on `docs/teaching-slides-plan` (PR #182, open, CI green on `fcd0094`); Slice 3 (generation UI + deck viewer) implemented, gated and self-reviewed, not committed. Everything behind `SLIDES_ENABLED` / `VITE_SLIDES_ENABLED` (both off).** Phase 0 technical measurement **done** for topic-based generation (2026-11-11, §10.1); the teacher survey, the 14-slide length, generation from pages and the per-key model probe are still open. Live status: [Progress](#progress-living-section). |
+| Feature flags | `SLIDES_ENABLED` (server kill switch, Slice 1) + `VITE_SLIDES_ENABLED` (client UI, build-time, Slice 3; D19), both default **off** |
 | DB migration needed for MVP | **No.** A deck is a `Resource` with `type: 'slides'` (see §8.3). |
 | New dependencies for MVP | **None.** PPTX export (Phase 2) needs one (`pptxgenjs`) and requires approval. |
 | Last updated | 2026-11-11 |
@@ -41,21 +41,22 @@
 | --- | --- | --- |
 | Phase 0: validation | Model, tokens, latency (topic source) | `[~]` Technical measurement done; survey, per-key probe, 14-slide re-test, page-source test open |
 | Phase 1 analysis | Whole-MVP code analysis (handoff `b30cef81`, superseded) | `[x]` Done; findings in §9.7 |
-| **Slice 1: Server foundation** | Flags, slides Gemini instance, deck schema, prompt, `generate-slides` (topic), `slides` Library type + guards, limiter, budget, telemetry, unknown-type fallback (web + mobile) | `[~]` **Implemented, gated (P3) and reviewed twice:** 0 must-fix / 0 should-fix open; 4 nits deferred (P6). Committed locally on `docs/teaching-slides-plan` (`1380630`), **not pushed**, so PR #182 CI hasn't run on it; merge only after all five slices (D16) |
-| Slice 2: More sources + diagrams | Lesson-plan source, textbook pages, diagram pass, per-slide AI assist endpoint | `[~]` **Implemented (server only), reviewed once (0 must-fix; should-fix #1 and nits #2, #5, #7 fixed), server gate passing (P3). Not committed.** Nits #3, #4, #6 deferred (P6) |
-| Slice 3: Client core | `slides.ts`, `SlideView`, generation page, Library card / filter / deck viewer, lazy routes | `[ ]` |
+| **Slice 1: Server foundation** | Flags, slides Gemini instance, deck schema, prompt, `generate-slides` (topic), `slides` Library type + guards, limiter, budget, telemetry, unknown-type fallback (web + mobile) | `[~]` **Implemented, gated (P3) and reviewed twice:** 0 must-fix / 0 should-fix open; 4 nits deferred (P6). Commit `1380630`, pushed; PR #182 CI green. Merge only after all five slices (D16) |
+| Slice 2: More sources + diagrams | Lesson-plan source, textbook pages, diagram pass, per-slide AI assist endpoint | `[~]` **Implemented (server only), reviewed (should-fix #1 and nits #2, #5, #7 fixed), gated.** Commit `fcd0094`, pushed; PR #182 CI green (P3). Nits #3, #4, #6 deferred (P6) |
+| Slice 3: Client core | `slides.ts`, `SlideView`, generation page, Library card / filter / deck viewer, lazy routes | `[~]` **Implemented, gated (P3), self-reviewed (2 bugs fixed) and `/review-change`d (should-fix #1 and nits #2, #3 fixed). Not committed, not visually checked in a browser** (manual testing is deferred until all five slices land) |
 | Slice 4: Editor | Reducer + undo, three-pane / bottom sheet / phone list, assist preview, "Make slides from this" | `[ ]` |
 | Slice 5: Present + offline + PDF | `PresentMode`, teacher view, wake lock, IndexedDB cache, print/PDF, WhatsApp share | `[ ]` |
 | Phase 2 / 3 | §12 | `[ ]` Not before the §13 metrics are met |
 
 - **Completed:** planning document (PR #182); Phase 0 topic-source measurement (§10.1); Phase 1 code
   analysis (§9.7); product decisions D12–D15 (§15); Slice 1 code and tests (handoff `dd913171`); review fixes #1–#3 (handoff `69a396a5`); two `/review-change` rounds.
-- **In progress:** Slice 2 server code and tests written and gated (2026-11-11), awaiting review and commit. Slice 1
-  commit `1380630` is local only (not pushed; PR #182 CI has not run on it).
-- **Remaining:** Slices 2–5; Phase 0 open items; pending decisions in §15.
-- **Current blockers:** none for Slice 2 analysis. **Before enabling `SLIDES_ENABLED` for any teacher:**
+- **Also completed:** Slice 2 (commit `fcd0094`); Slices 1–2 pushed to PR #182 (CI green on `fcd0094`).
+- **In progress:** Slice 3 client UI written, gated and self-reviewed (2026-11-11), awaiting commit approval.
+- **Remaining:** Slices 4–5; Phase 0 open items; pending decisions in §15; a manual browser check of Slice 3's UI
+  (deferred by the user until all five slices land).
+- **Current blockers:** none for Slice 4. **Before enabling `SLIDES_ENABLED` for any teacher:**
   the per-key `gemini-2.5-flash` probe (needs live keys) and a **mobile build** containing the Slice 1
-  unknown-type fallback (G4). The slides route has no UI until Slice 3.
+  unknown-type fallback (G4).
 
 ### P2. Implementation details
 
@@ -76,7 +77,7 @@
 | Branches / PRs | `docs/teaching-slides-plan` → PR #182 into `main`: the plan commit plus one commit per slice; stays open until all five slices are done (D16). The local `feat/teaching-slides-server` branch was never pushed and has no PR; it points at the plan commit and holds nothing extra |
 
 **Slice 2 (2026-11-11, no handoff: implemented on the user's direct instruction, `/analyze-change` not used), same
-branch, uncommitted.** Server only; no client or mobile change.
+branch, commit `fcd0094`.** Server only; no client or mobile change.
 
 | Item | Value |
 | --- | --- |
@@ -89,6 +90,23 @@ branch, uncommitted.** Server only; no client or mobile change.
 | Server files modified | `server/src/routes/resources.js` (shared `openSlidesRequest` / `runSlidesGeneration` / `addDeckDiagrams` / `sendSlidesOutcome`; two new routes; `capSourceAttachmentFlags` extracted from `generate-from-source`, unchanged behaviour), `server/src/lib/slidesPrompt.js` (`buildResponseSchema`, source and diagram rules, `buildSlideAssistPrompt`, `fence`), `server/src/lib/slideDeckSchema.js` (`takeDiagramIntents`, `slideDiagramText`), `server/src/actions/schemas/generateSlides.js` (`source`/`resourceId`, `generateSlidesFromSourceSchema`, `slideAssistSchema`), `server/src/index.js` (one `slidesLimiter` on `generate-slides` + `slides/assist`; `attachmentLimiter` on `generate-slides-from-source`), `server/src/learningRepresentation/rendering/renderer.js` (optional `signal`; returns `usage` when present; both additive) |
 | Tests modified | `test/lib/slidesPrompt.test.js` (Slice 1's "no diagram yet" assertion replaced by the Slice 2 behaviour; new source, fence and assist tests), `test/lib/slideDeckSchema.test.js` (intents), `test/resources.slides.test.js` (R5 limiter bucket, R6 cancel aborts Gemini) |
 | Dependencies / migrations / env vars | None |
+
+**Slice 3 (2026-11-11, no handoff, `/analyze-change` not used), same branch, uncommitted.** Client only, plus one
+server drift test. No mobile change, no new dependency.
+
+| Item | Value |
+| --- | --- |
+| Client flag | `VITE_SLIDES_ENABLED` (build-time, default off; `client/.env.example`). Gates the Generator's "Teaching Slides" switch, the `/slides/new` route and the Library's Slides filter chip. **Saved decks open in the deck viewer regardless.** The textbook-pages source also needs `VITE_ATTACHMENTS_ENABLED`. UX only: the server's `SLIDES_ENABLED` (+ `ATTACHMENTS_ENABLED`) is the gate (D19) |
+| `client/src/lib/slides.ts` | Deck types; mirrored vocabularies `SLIDE_LENGTHS`, `SLIDE_INCLUDE_KEYS`, `SLIDE_LAYOUTS`, `SLIDE_THEMES` (pinned by `server/test/slidesClientDrift.test.js`); `parseDeck()` (defensive shape check; null → Markdown fallback); `generateSlides` / `generateSlidesFromPlan` (sends only `resourceId` + `source: 'lesson_plan'`, never plan text) / `generateSlidesFromPages` (multipart `files` + `params`), all with an `AbortSignal`; `saveDeck` (sends only `type`, `title`, `structured`; the server derives the rest), `duplicateDeck` ("Copy of …") |
+| `SlideView` (`client/src/components/slides/SlideView.tsx`) | One slide on a 1920×1080 canvas scaled by `ResizeObserver` + CSS transform (D3). All 8 layouts; question answer only when `revealed`; `thumbnail` mode is `aria-hidden` and never reveals. **Every text field via escape-first `formatInlineMath`** (KaTeX `trust` untouched). Diagram slides reuse `LearningRepresentationDisplay`, lazy-loaded so recharts stays out of the Library chunk. Themes `classic_cream`, `dark_blue`, `high_contrast` (projector colours, independent of app dark mode) |
+| `DeckViewer` | Current slide + Previous/Next (44px targets), counter, arrow/Page/Home/End keys while focus is inside the viewer, "Show answer" on question slides, speaker notes, thumbnail strip with `aria-current`. Position is component state; callers key it by deck (`requestId` / resource id) |
+| Generation page `/slides/new` (`SlidesGeneratorPage.tsx`, lazy) | Source radio: Topic / Lesson plan (owner's plans via `listResources({ type: 'lesson_plan' })`; `?from=<id>` preselects) / Textbook pages (reuses `downscaleImage`, `validateNewAttachments`, `ATTACHMENT_ACCEPT`, `MAX_SOURCE_FILES`; G8: GeneratorPage's inline picker not refactored). Class / subject / language prefilled from the profile (blank for a lesson plan, so the plan's own apply), length 6/10, 6 include toggles, instructions. Generate → Cancel (`AbortController`, also on unmount) → deck viewer → title → Save (opens `/library/:id`) / Regenerate. Errors show the server's message |
+| Entry points | Generator: a "Quiz & Worksheet / Teaching Slides" switch above the header (D7, no nav tab). Library: Slides filter (flag on) via `LIBRARY_FILTER_TYPES`; deck cards show the first slide and "N slides" instead of a snippet. `ResourceView`: a readable deck opens in `DeckViewer` with **Duplicate**; an unreadable one keeps the Markdown view. Edit stays hidden (Slice 4) |
+| Hosting | `client/vercel.json`: `/slides/:path*` rewrite (caught by `src/seo/pages.test.ts`; covers Slice 4–5 routes too) |
+| Client files created | `src/lib/slides.ts`, `src/components/slides/SlideView.tsx`, `src/components/slides/DeckViewer.tsx`, `src/pages/SlidesGeneratorPage.tsx`; tests `src/lib/slides.test.ts`, `src/components/slides/SlideView.test.tsx`, `src/components/slides/DeckViewer.test.tsx`, `src/pages/SlidesGeneratorPage.test.tsx`, `src/pages/LibraryPage.slidesFlag.test.tsx` |
+| Client files modified | `src/config.ts` (`SLIDES_ENABLED`, `LIBRARY_FILTER_TYPES`), `src/App.tsx` (lazy route), `src/pages/GeneratorPage.tsx` (switch only), `src/pages/LibraryPage.tsx`, `src/pages/ResourceView.tsx` (deck viewer; Duplicate only with the flag), `src/lib/resources.ts` (optional `limit`, `MAX_LIST_LIMIT`), `src/index.css` (one appended, scoped block), `.env.example`, `vercel.json`; tests `LibraryPage.test.tsx`, `ResourceView.test.tsx`, `GeneratorPage.test.tsx` (flag pinned off) |
+| Client tests created (review fixes) | `src/pages/GeneratorPage.slides.test.tsx`, `src/pages/ResourceView.slidesFlagOff.test.tsx` |
+| Server files created | `server/test/slidesClientDrift.test.js` |
 
 **Deviation from the handoff:** the handoff said to abort on `req` `'close'` (the `/coach` pattern,
 `server/src/index.js` ~586). Measured on Node v26: a request's `'close'` fires on **every** request once
@@ -115,6 +133,12 @@ its body is read, which would abort every generation. The route listens on `res`
 | 2026-11-11 | Slice 2, `server/`: `npx prisma generate` → `npm run lint` → `npm test` | `prisma generate` `EPERM` (same cause: the running local `npm start` holds the engine DLL); lint pass; **tests pass: 110 files, 2888 tests** (+51: 39 in `resources.slides.sources.test.js`, 2 R5/R6, prompt and intent unit tests). Client and mobile untouched by Slice 2, not re-run |
 | 2026-11-11 | Slice 2 `/review-change` (AI-assisted, uncommitted diff vs `1380630`) | 0 must-fix, 1 should-fix (#1 assist could drop a slide's notes), 6 nits (#2 diagram tokens not logged, #3 budget peek race, #4 diagram pass adds up to a second deadline, #5 R6 test timing race, #6 pages wording, #7 renderer input not fenced); 3 pre-existing |
 | 2026-11-11 | Slice 2 review fixes #1, #2, #5, #7, then `server/` gate | `prisma generate` `EPERM` (dev server lock); lint pass; **tests pass: 110 files, 2891 tests** (+3: notes kept ×2, renderer fencing; the diagram-telemetry and R6 tests were tightened) |
+| 2026-11-11 | **PR #182 CI on `fcd0094`** (Slices 1–2 pushed) | Secret scan pass; **Server (lint, test) pass**; **Client (lint, test, build) pass on Node 20**, so the 57 local `localStorage` failures are confirmed Node 26 only; Mobile (lint, typecheck, test) pass. The **Vercel** check fails with "Cannot deploy from a private GitHub organization repository on the Hobby plan": a hosting-plan limit, not a code failure |
+| 2026-11-11 | Slice 3, `client/`: `npm run lint` → `npm test` → `npm run build` | Lint pass (the 1 pre-existing warning). Tests on local Node v26: **1268 passed**, 57 failed, the same 5 untouched files and `localStorage` errors as before (+51 new Slice 3 tests). A first run also failed `src/seo/pages.test.ts` (no `vercel.json` rewrite for `/slides/new`); fixed. Build pass |
+| 2026-11-11 | Slice 3, `server/` gate (drift test added) | `npx prisma generate` **pass** (Prisma Client v6.19.3; the dev-server lock is gone); lint pass; **tests pass: 111 files, 2895 tests** |
+| 2026-11-11 | Slice 3 self-review (AI-assisted, inline, against the `/review-change` checklist) | 2 bugs found and fixed with tests: (a) `DeckViewer` reset to slide 1 whenever `ResourceView` re-rendered (`parseDeck` makes a new object each render) → reset now by `key`; (b) a lesson-plan deck sent the profile's class/subject, overriding the plan's → blank for that source. Nits deferred: R13–R15 (P6). Not yet run: a separate `/review-change` pass, and any browser check |
+| 2026-11-11 | Slice 3 `/review-change` (AI-assisted, uncommitted diff vs `fcd0094`) | 0 must-fix, 1 should-fix (#1 lesson-plan picker silently capped at the server's default 50 plans), 4 nits (#2 Duplicate shown with the flag off → 503; #3 no flag on/off test for the Generator switch / route; #4 a title slide's `h1` duplicates the page's; #5 thumbnails mount full diagram views); 2 pre-existing (`GET /resources` returns full `structured` for up to 50 rows; radio cards lack arrow-key movement) |
+| 2026-11-11 | Slice 3 review fixes #1, #2, #3, then `client/` gate | #1: `listResources` takes an optional `limit` (`MAX_LIST_LIMIT` = the server's cap, 100); the picker asks for 100 and says so when full. #2: Duplicate only with `SLIDES_ENABLED`. #3: Generator switch tested flag on (`GeneratorPage.slides.test.tsx`) and off; flag-off tests now **pin** the flag in their config mock instead of reading the ambient `client/.env`. Lint pass; build pass; tests on Node v26: **1274 passed**, 57 failed (the same known 5 files) |
 
 - **Manual testing:** none. The route was exercised only through Supertest with Gemini's fetch mocked.
 - **Unverified (Slice 2):** live behaviour of the lesson-plan, pages and assist prompts; whether the model sets
@@ -131,23 +155,31 @@ its body is read, which would abort every generation. The route listens on `res`
    tests on Node 20). PR #182 is not merged until all five slices are done (D16).
 3. `[!]` Before enabling the flag: per-key 2.5-flash probe and thinking-vs-cap check (§14 Phase 0); a live
    smoke test of the Slice 1 prompt; ship a mobile build with the unknown-type fallback.
-4. `[~]` Slice 2: server implemented, reviewed, review fixes applied, gated (P2, P3); R5 and R6 done. **Not committed.**
+4. `[x]` Slice 2: implemented, reviewed, fixed, gated, committed (`fcd0094`) and pushed; CI green.
 5. `[!]` Confirm D18 (assist spends a slides-budget unit) — product call.
-6. `[ ]` Slices 3 → 5 in order, each implement → gate → review → commit on this branch. Fold in the P6 items named for each slice.
+6. `[~]` Slice 3: implemented, gated, self-reviewed (P2, P3). **Not committed.** Needs a browser check before release
+   (with Slice 5's manual QA, per the user's plan).
+7. `[ ]` Slices 4 → 5 in order, each implement → gate → review → commit on this branch. Fold in the P6 items named for each slice.
 
-**Exact next action:** with the user's approval, commit Slice 2 (and the D16 README note) on
-`docs/teaching-slides-plan`. Pushing (which runs PR #182 CI, incl.
-client tests on Node 20) also needs approval. PR #182 stays open until all five slices are done (D16).
+**Exact next action:** with the user's approval, commit Slice 3 (reviewed and fixed) on `docs/teaching-slides-plan`,
+then push to run PR #182 CI. Do not start Slice 4 until asked. PR #182 stays open
+until all five slices are done (D16).
 
 ### P5. New chat handoff
 
 - **Implemented (committed on `docs/teaching-slides-plan`, PR #182 into `main`, open):** Slice 1, the server foundation.
   See P2 for files and behaviour, P3 for the real gate and review results, P6 for deferred items.
-- **Implemented, uncommitted:** Slice 2 (server): lesson-plan source, `generate-slides-from-source`, diagram pass,
-  `slides/assist`. See P2's Slice 2 table.
-- **In progress:** Slice 2 commit (reviewed and fixed); pushing Slice 1 + 2 to PR #182 (user approval required for each). PR
-  #182 stays open until Slices 1–5 are all done (D16); every slice goes on `docs/teaching-slides-plan`.
-- **Slice 3 needs from Slice 2:** the three request shapes in `server/src/actions/schemas/generateSlides.js` (mirror
+- **Committed and pushed:** Slice 1 `1380630`, Slice 2 `fcd0094` (server: lesson-plan source,
+  `generate-slides-from-source`, diagram pass, `slides/assist`). PR #182 CI green on `fcd0094`.
+- **Implemented, uncommitted:** Slice 3 (client): `lib/slides.ts`, `SlideView`, `DeckViewer`, `/slides/new`, Generator
+  switch, Library filter + thumbnails, deck viewer + Duplicate in `ResourceView`. See P2's Slice 3 table.
+- **In progress:** Slice 3 commit (user approval required). PR #182 stays open until Slices 1–5 are all done (D16);
+  every slice goes on `docs/teaching-slides-plan`.
+- **Slice 4 starts from:** `SlideView` (the editor canvas reuses it as-is), `DeckViewer` (filmstrip pattern),
+  `parseDeck`/`saveDeck` in `lib/slides.ts`, the `slides/assist` route (Slice 2) for Simplify/Regenerate preview → Apply,
+  `/slides/new?from=<lessonPlanId>` for "Make slides from this", and R4 (redirect `/library/:id/edit` for decks). A
+  saved deck is edited with PATCH sending the **full** `structured` (title-only PATCH is the only other allowed edit).
+- **Slice 3 needed from Slice 2 (done):** the three request shapes in `server/src/actions/schemas/generateSlides.js` (mirror
   them with a drift-guard test), the error codes `SLIDES_DISABLED`, `BUDGET_EXHAUSTED`, `NOT_A_LESSON_PLAN`,
   `EMPTY_LESSON_PLAN`, `SOURCE_UNREADABLE`, `OUTPUT_TRUNCATED`, `INVALID_AI_RESPONSE`, and `explain_diagram` slides
   carrying `diagram: { type, data }` in the existing Learning Representation view shapes.
@@ -174,6 +206,11 @@ Non-blocking findings from the Slice 1 reviews (AI-assisted, 2026-11-11). None i
 | R10 | Slice 2 review #3: two simultaneous page uploads can both pass the slides-budget peek; one then gets 429 after spending an attachment unit | Rare; costs one unit | Spend the slides unit first, or accept and document | Later |
 | R11 | Slice 2 review #4: the diagram pass can add up to one more 90 s deadline after the main call | Diagram calls are small; not measured | Measure in Phase 0 (live); if needed, a shorter diagram deadline | Phase 0 measurement |
 | R12 | Slice 2 review #6: for a pages deck the closing prompt paragraph says "the source" arrives in triple backticks (it arrives as attachments) | Wording only; the page rule is stated in the source block | Drop ", the source" from that sentence for pages | Next prompt change |
+| R13 | Slice 3: a Library deck card puts the first-slide thumbnail (block elements, `h1`/`ul`) inside the card's `<button>` | `aria-hidden`, renders correctly in browsers; HTML content model only | Make the card a link-styled container with the thumbnail outside the button | Slice 4 or 5 polish |
+| R14 | Slice 3: diagram slides scale the app-sized diagram views with CSS `zoom: 2.2`; Firefox before 126 ignores `zoom` (smaller diagram) and the look is unverified in a browser | Target devices are Chrome-based (§4); no browser check yet | Check visually in the Slice 5 manual QA; replace with a transform wrapper if needed | Slice 5 QA |
+| R15 | ~~Slice 3: the Generator's "Teaching Slides" switch has no test~~ **Done** (review fix #3). Still untested: the `/slides/new` route gate in `App.tsx` (no App-level test harness exists; same `SLIDES_ENABLED` constant, and the server gates every slides route) | Building an App test harness is out of proportion | Add when an App routing test harness exists | Later |
+| R16 | Slice 3 review #4: a title-layout slide renders an `h1` inside a page that already has one | Screen-reader heading list only | Render slide headings as `h2`/`h3` (styling is by class) | Slice 4 (editor reuses `SlideView`) |
+| R17 | Slice 3 review #5: each filmstrip thumbnail of a diagram slide mounts the full diagram view (recharts for `graph_chart`) | ≤ 2 diagram slides per deck | Draw a placeholder for diagrams when `thumbnail` | If low-end phones show lag (Slice 5 QA) |
 | R9 | Regenerate on an `explain_diagram` slide keeps the old diagram, which was grounded on the old text | The text should stay on the same point; re-rendering costs a call | Offer "Redraw diagram" in the editor, or re-render on Apply | Slice 4 (editor UX) |
 | R7 | Include toggles only steer the prompt; e.g. a question slide returned with `questions: false` is still accepted | Prompt compliance was good in Phase 0; strict rejection costs a retry | Reject disabled layouts server-side (as review fix #1 does for `explain_diagram`), or label the toggles best-effort in the UI | Decide in Slice 3 (when the toggles get UI) |
 
@@ -1004,17 +1041,17 @@ branch (`feat/teaching-slides-*`).
 - [x] Confirm the per-user daily budget: **20 decks/day**, approved 2026-11-11 (D13)
 
 ### Phase 1 requirements (§10 items 1–14) → slice
-- [~] 1. Generate from topic, class, subject, language [S1 server **done**, S3 UI]
-- [~] 2. Generate from textbook pages (Snap-to-Lesson gates, limits, budget) [S2 server **done**, S3 UI]
+- [x] 1. Generate from topic, class, subject, language [S1 server **done**, S3 UI **done**]
+- [x] 2. Generate from textbook pages (Snap-to-Lesson gates, limits, budget) [S2 server **done**, S3 UI **done**]
 - [x] 3. Generate from a saved Lesson Plan, owner-checked server-side [S2 server **done**; entry point S4]
-- [~] 4. 8 layouts [S1 schema **done**, S3 render]; ≤ 2 grounded diagrams [S2 **done**]; question reveal + speaker notes [S1 schema, S3/S5]
+- [~] 4. 8 layouts [S1 schema **done**, S3 render **done**]; ≤ 2 grounded diagrams [S2 **done**]; question reveal + speaker notes [S1 schema, S3/S5]
 - [~] 5. Structured editor desktop/tablet; per-slide Simplify/Regenerate preview → Apply [S2 endpoint **done**, S4 UI]
 - [ ] 6. Phone (≤ 640px) list view, text edit, delete, reorder [S4]
 - [ ] 7. Fullscreen presenter: keys/clicker, swipe/tap, black screen, grid, jump, wake lock, iPhone fallback [S5]
 - [ ] 8. Offline presenting via IndexedDB [S5]
 - [ ] 9. Phone landscape present + portrait teacher view [S5]
 - [ ] 10. PDF export via print; WhatsApp share [S5]
-- [~] 11. Library type `slides`: card, filter, deck viewer; Present, Edit, Duplicate, Export, Delete [S1 type + guards **done**, S3 UI]
+- [~] 11. Library type `slides`: card, filter, deck viewer; Present, Edit, Duplicate, Export, Delete [S1 type + guards **done**, S3 card, filter, deck viewer, Duplicate **done**; Present/Edit/Export S4–S5]
 - [ ] 12. "Make slides from this" on Lesson Plan resources [S4]
 - [~] 13. Security and quality controls and tests (see Server / Security below) [S1 **done**, S2 **done**]
 - [~] 14. Telemetry: calls, tokens, latency, language, length, outcome; present/export events [S1 server **done**, S5 events]
@@ -1053,11 +1090,11 @@ branch (`feat/teaching-slides-*`).
 
 ### Client (`client/`)
 - [x] [S1] `'slides'` in `ResourceType` and `RESOURCE_TYPE_META`; `resourceTypeMeta()` fallback for unknown types (G4); Edit hidden on a deck. **Not** in `RESOURCE_TYPES` (picker/filters) until S3
-- [ ] [S3] `VITE_SLIDES_ENABLED` in `client/src/config.ts`; mirrored vocabularies + drift-guard test
-- [ ] [S3] `client/src/lib/slides.ts` (types, API, Cancel via `AbortController`)
-- [ ] [S3] `SlideView` (1920×1080 logical, CSS-transform scaling, 8 layouts, KaTeX via escape-first `formatInlineMath`, diagram views, themes)
-- [ ] [S3] Generation page (Generator top-level choice → `/slides/new`), reusing the attachment helpers, not the inline picker (G8)
-- [ ] [S3] Library: card, filter, open → deck viewer; Duplicate; lazy-load the slides routes
+- [x] [S3] `VITE_SLIDES_ENABLED` in `client/src/config.ts`; mirrored vocabularies + drift-guard test (`server/test/slidesClientDrift.test.js`)
+- [x] [S3] `client/src/lib/slides.ts` (types, API, Cancel via `AbortController`)
+- [x] [S3] `SlideView` (1920×1080 logical, CSS-transform scaling, 8 layouts, KaTeX via escape-first `formatInlineMath`, diagram views, themes). Not yet checked in a browser (R14)
+- [x] [S3] Generation page (Generator top-level choice → `/slides/new`), reusing the attachment helpers, not the inline picker (G8)
+- [x] [S3] Library: card, filter, open → deck viewer; Duplicate; lazy-load the slides routes
 - [ ] [S4] `SlideEditor` (reducer + undo; filmstrip, canvas, panel; bottom sheet 641–900px; list + form ≤ 640px)
 - [ ] [S4] Per-slide AI assist with preview → Apply; unsaved-changes guard
 - [ ] [S4] "Make slides from this" on lesson plans in `ResourceView` / `ResourceWorkspace`; slides resources redirect away from the Markdown workspace
@@ -1065,7 +1102,7 @@ branch (`feat/teaching-slides-*`).
 - [ ] [S5] Phone landscape present + portrait teacher view
 - [ ] [S5] IndexedDB offline copy; cleared on logout (G10)
 - [ ] [S5] PDF export (landscape print view, scoped CSS); WhatsApp share
-- [ ] [S3–S5] Tests: reducer, keyboard and gesture handlers, reveal, layout rendering, model text rendered as text (XSS), flag off hides entry points, unknown-type fallback
+- [~] [S3–S5] Tests: reducer, keyboard and gesture handlers, reveal, layout rendering, model text rendered as text (XSS), flag off hides entry points, unknown-type fallback. **S3 done:** viewer keys, reveal, layouts, XSS, flag-off Library chip, unreadable-deck fallback
 - [ ] [S5] Manual QA on a real projector, an Android panel/tablet, a low-end Android phone, and iPhone Safari
 - [ ] [each] Gate: `npm run lint` → `npm test` → `npm run build` (Node 20; Node 26 has 53 known unrelated localStorage failures)
 
@@ -1109,6 +1146,7 @@ branch (`feat/teaching-slides-*`).
 | D16 (2026-11-11, approved) | All five Phase 1 slices land as separate commits on `docs/teaching-slides-plan` in the one PR #182, which stays **open** and is merged only after all five are implemented, tested and reviewed. Each push and each next slice needs the user's approval | A branch and PR per slice | The user's choice; each slice stays reviewable as its own commit. Refines D12: slices are still gated and reviewed one at a time |
 | D17 (2026-11-11, Slice 2) | Textbook-page slides are gated by `ATTACHMENTS_ENABLED` + school allow-list + `SLIDES_ENABLED`, not `SOURCE_GENERATION_ENABLED`; they use the slides `GeminiService`; triple backticks in untrusted slides-prompt text are neutralised | Also require `SOURCE_GENERATION_ENABLED`; use `attachmentGemini` | §8.4 names exactly this chain; `SOURCE_GENERATION_ENABLED` is the assessment generator's kill switch; the attachment instance's 4096-token cap is too low for a deck (§10.1); the backtick gap was in P6 |
 | D18 (2026-11-11, Slice 2, **needs product confirmation**) | Each per-slide assist call spends one unit of the slides daily budget (20/day shared with decks) | Free assists; a separate assist budget | §14 said "same validation and budget"; each assist is a Gemini call. If 20/day proves tight for editing, add `SLIDES_ASSIST_DAILY_BUDGET_PER_USER` |
+| D19 (2026-11-11, Slice 3) | The client gate is a build-time `VITE_SLIDES_ENABLED`, like every other client feature flag | Runtime `featureFlags` from `/auth/me` (the Learning Representation pattern) | Smallest change; the server's `SLIDES_ENABLED` is the real, fast kill switch either way. Revisit if admins need to toggle slides per school at runtime |
 
 **Technical choices proposed by the Phase 1 analysis (§9.7).** These become decisions when the Slice 1
 handoff is approved via `/implement-change`:
@@ -1122,7 +1160,7 @@ handoff is approved via `/implement-change`:
 | Topic | Options | Recommendation | Blocks |
 | --- | --- | --- | --- |
 | Default `SLIDES_GEMINI_ENDPOINT` when unset | Fall back to `GEMINI_ENDPOINT` (attachment pattern) / hard-code 2.5-flash | **Settled in Slice 1:** falls back to `GEMINI_ENDPOINT`; operators set 2.5-flash explicitly after the per-key probe | Enabling, not coding |
-| Client flag channel | Build-time `VITE_SLIDES_ENABLED` (plan) / runtime `featureFlags` from `/auth/me` (exists for Learning Representation, `server/src/routes/auth.js` ~759) | Decide before Slice 3; the server flag stays the real gate either way | Slice 3 |
+| Client flag channel | Build-time `VITE_SLIDES_ENABLED` / runtime `featureFlags` | **Settled in Slice 3: build-time (D19)** | — |
 | Present/export telemetry sink | Existing `Event` model / log lines only | Decide in Slice 5 | Slice 5 |
 | 14-slide length | Re-test without `minItems`/`maxItems` (§10.1 item 5) | Keep paused until re-tested | Nothing in Phase 1 |
 
