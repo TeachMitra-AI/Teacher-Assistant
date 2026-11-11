@@ -1405,11 +1405,6 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 0.92rem;
 }
 .run-status-message { flex: 1 1 auto; min-width: 0; }
-.run-status-time {
-  font-variant-numeric: tabular-nums; /* so the row doesn't jitter each tick */
-  font-size: 0.85rem;
-  opacity: 0.75;
-}
 
 /* The shimmer is the only moving part, so it is what stops. The skeleton stays
    put — still reserving the space, just not sweeping. */
