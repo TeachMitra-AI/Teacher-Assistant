@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatElapsed, waitingMessage } from '../lib/runStatus';
+import { waitingMessage } from '../lib/runStatus';
 
 // The waiting state under a submitted prompt. A slow turn is genuinely slow (the server retries rate-limited calls and can
 // run continuations), and a frozen line reads as a hang, so a teacher resends and spends a second call from the tightest budget.
@@ -36,12 +36,10 @@ export default function RunStatus({ startedAt, language }: RunStatusProps) {
       </div>
 
       <div className="run-status-row">
-        {/* Only the message is a live region: a live clock would be announced every second. The timer is hidden from
-            assistive tech and the message (which changes twice in a long wait) carries the news. */}
+        {/* The message is a live region; it changes twice in a long wait and carries the news. No visible clock is shown. */}
         <span className="run-status-message" role="status" aria-live="polite">
           {t(waitingMessage(elapsedMs), { lng: language })}
         </span>
-        <span className="run-status-time" aria-hidden="true">{formatElapsed(elapsedMs)}</span>
       </div>
     </div>
   );
