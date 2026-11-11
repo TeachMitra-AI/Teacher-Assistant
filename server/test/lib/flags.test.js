@@ -20,6 +20,8 @@ const {
   TEACHER_ATTENDANCE_FLAG_DEFAULTS,
   readSourceGenerationFlags,
   SOURCE_GENERATION_FLAG_DEFAULTS,
+  readSlidesFlags,
+  SLIDES_FLAG_DEFAULTS,
 } = require('../../src/lib/flags');
 
 function withWarn() {
@@ -480,5 +482,37 @@ describe('flags.readSourceGenerationFlags', () => {
     expect(readSourceGenerationFlags({ SOURCE_GENERATION_ENABLED: 'ture' }, { warn }).enabled).toBe(false);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/SOURCE_GENERATION_ENABLED/);
+  });
+});
+
+describe('flags.readSlidesFlags', () => {
+  test('an empty environment leaves Teaching Slides OFF with a 20-deck budget, without warning', () => {
+    const { warn, warnings } = withWarn();
+    const flags = readSlidesFlags({}, { warn });
+    expect(flags.enabled).toBe(false);
+    expect(flags.dailyBudgetPerUser).toBe(20);
+    expect(SLIDES_FLAG_DEFAULTS.enabled).toBe(false);
+    expect(Object.isFrozen(SLIDES_FLAG_DEFAULTS)).toBe(true);
+    expect(warnings).toHaveLength(0);
+  });
+
+  test('explicit values are read through', () => {
+    const flags = readSlidesFlags({ SLIDES_ENABLED: 'true', SLIDES_DAILY_BUDGET_PER_USER: '5' });
+    expect(flags.enabled).toBe(true);
+    expect(flags.dailyBudgetPerUser).toBe(5);
+  });
+
+  test('a nonsense flag value leaves the feature OFF and warns', () => {
+    const { warn, warnings } = withWarn();
+    expect(readSlidesFlags({ SLIDES_ENABLED: 'yes please' }, { warn }).enabled).toBe(false);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/SLIDES_ENABLED/);
+  });
+
+  test('an out-of-range budget clamps rather than crashing', () => {
+    const { warn, warnings } = withWarn();
+    expect(readSlidesFlags({ SLIDES_DAILY_BUDGET_PER_USER: '0' }, { warn }).dailyBudgetPerUser).toBe(1);
+    expect(readSlidesFlags({ SLIDES_DAILY_BUDGET_PER_USER: '999999999' }, { warn }).dailyBudgetPerUser).toBe(100000);
+    expect(warnings).toHaveLength(2);
   });
 });

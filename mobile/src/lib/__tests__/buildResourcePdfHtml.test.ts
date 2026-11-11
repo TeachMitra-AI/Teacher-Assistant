@@ -62,3 +62,16 @@ describe('buildResourcePdfHtml — assessment resource', () => {
     expect(html).not.toContain('$x^2 = 4$');
   });
 });
+
+// Teaching Slides, Slice 1: the PDF export of a deck (its server-rendered text) and of an unknown type must not throw.
+describe('buildResourcePdfHtml — resource types', () => {
+  it('labels a slide deck "Slides"', () => {
+    const html = buildResourcePdfHtml({ ...baseInput, type: 'slides', printMode: 'full' });
+    expect(html).toContain('Slides');
+  });
+
+  it('falls back to "General Resource" for a type this build does not know', () => {
+    const html = buildResourcePdfHtml({ ...baseInput, type: 'something_new' as never, printMode: 'full' });
+    expect(html).toContain('General Resource');
+  });
+});

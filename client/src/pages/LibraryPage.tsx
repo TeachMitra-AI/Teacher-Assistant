@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { useOnboardingTip } from '../hooks/useOnboardingTip';
 import { listResources, deleteResource } from '../lib/resources';
-import { RESOURCE_TYPES, RESOURCE_TYPE_META } from '../config';
+import { RESOURCE_TYPES, RESOURCE_TYPE_META, resourceTypeMeta } from '../config';
 import { ApiError } from '../api';
 import type { LibraryResource, ResourceType } from '../types';
 
@@ -160,13 +160,13 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
         {!loading && !error && items.length > 0 && (
           <ul className="library-grid">
             {items.map((item) => {
-              const Icon = RESOURCE_TYPE_META[item.type].icon;
+              const Icon = resourceTypeMeta(item.type).icon;
               return (
                 <li key={item.id} className="library-card">
                   <button className="library-card-main" onClick={() => navigate(`/library/${item.id}`)}>
                     <span className="library-card-type">
                       <Icon size={14} aria-hidden="true" />
-                      {RESOURCE_TYPE_META[item.type].label}
+                      {resourceTypeMeta(item.type).label}
                     </span>
                     <span className="library-card-title">{item.title}</span>
                     {item.content && <span className="library-card-snippet">{snippet(item.content)}</span>}

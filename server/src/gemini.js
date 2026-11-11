@@ -31,6 +31,18 @@ const GENERATION_CONFIG = {
 // this high and rely on finishReason and continuation for long responses.
 const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
+// Token counts from a response's usageMetadata, numeric fields only, for telemetry (never content). Undefined when
+// the response carries none.
+const USAGE_FIELDS = ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'totalTokenCount'];
+function pickUsage(usageMetadata) {
+  if (!usageMetadata || typeof usageMetadata !== 'object') return undefined;
+  const usage = {};
+  for (const field of USAGE_FIELDS) {
+    if (Number.isFinite(usageMetadata[field])) usage[field] = usageMetadata[field];
+  }
+  return usage;
+}
+
 /** Wraps text in triple-backtick delimiters for a user-turn content block. */
 function wrapDelimited(text) {
   return '```\n' + text + '\n```';
@@ -358,7 +370,7 @@ class GeminiService {
     if (typeof text !== 'string' || text.length === 0) {
       throw new Error('Invalid response format from LLM');
     }
-    return { text, finishReason: candidate?.finishReason };
+    return { text, finishReason: candidate?.finishReason, usage: pickUsage(response?.usageMetadata) };
   }
 
   /**
@@ -443,6 +455,10 @@ You are continuing a response that was cut off mid-way. The text already written
       return {
         text: sanitized.text,
         metrics: this.snapshot(tracker, { outcome, latencyMs, correlationId: options.correlationId }),
+        // For callers that must tell a cut-off JSON answer from a malformed one (finishReason 'MAX_TOKENS') and log
+        // token use. `usage` is the initial call's; JSON callers never continue.
+        finishReason,
+        usage: first.usage,
       };
     } catch (err) {
       const latencyMs = this.now() - startTime;

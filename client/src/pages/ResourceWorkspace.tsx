@@ -24,7 +24,7 @@ import {
   validateQuestions,
 } from '../lib/structuredQuestions';
 import QuestionListEditor from '../components/QuestionListEditor';
-import { RESOURCE_TYPES, RESOURCE_TYPE_META, LANGUAGES, GRADES, SUBJECTS } from '../config';
+import { RESOURCE_TYPES, RESOURCE_TYPE_META, resourceTypeMeta, LANGUAGES, GRADES, SUBJECTS } from '../config';
 import { ApiError } from '../api';
 import { useRetryCountdown } from '../hooks/useRetryCountdown';
 import { retryMessage } from '../lib/retryCountdown';
@@ -701,7 +701,7 @@ export default function ResourceWorkspace({ preferences }: { preferences: Return
             <h1 className="print-title">{form.title || 'Untitled resource'}</h1>
             <p className="print-meta">
               {[
-                RESOURCE_TYPE_META[form.type].label,
+                resourceTypeMeta(form.type).label,
                 form.grade && `Grade: ${form.grade}`,
                 form.subject && `Subject: ${form.subject}`,
                 `Language: ${LANGUAGES.find((l) => l.value === form.language)?.label ?? form.language}`,

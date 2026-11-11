@@ -69,3 +69,33 @@ describe('LibraryPage — load failure retry', () => {
     expect(mockedResources.listResources).toHaveBeenCalledTimes(2);
   });
 });
+
+// Teaching Slides, Slice 1: a `slides` row (or any type this build doesn't know, e.g. a stale cached PWA meeting a newer
+// server) must render instead of throwing and blanking the whole Library, and must not add a Slides filter chip yet.
+describe('LibraryPage — resource types', () => {
+  const row = (id: string, type: string, title: string) =>
+    ({ id, type, title, grade: '', subject: '', updatedAt: new Date().toISOString(), content: '', sourceQueryId: null }) as never;
+
+  test('renders a slides deck and an unknown type alongside known ones', async () => {
+    mockedResources.listResources.mockResolvedValueOnce([
+      row('r1', 'lesson_plan', 'Fractions'),
+      row('r2', 'slides', 'Photosynthesis deck'),
+      row('r3', 'something_new', 'Future thing'),
+    ]);
+    renderPage();
+
+    expect(await screen.findByText('Photosynthesis deck')).toBeInTheDocument();
+    expect(screen.getByText('Future thing')).toBeInTheDocument();
+    expect(screen.getByText('Fractions')).toBeInTheDocument();
+    expect(screen.getByText('Slides')).toBeInTheDocument();
+    // The unknown type falls back to the General Resource label.
+    expect(screen.getAllByText('General Resource').length).toBeGreaterThan(0);
+  });
+
+  test('offers no Slides filter chip until the slides UI ships', async () => {
+    mockedResources.listResources.mockResolvedValueOnce([]);
+    renderPage();
+    await screen.findByRole('button', { name: /lesson plan/i });
+    expect(screen.queryByRole('button', { name: /^slides$/i })).not.toBeInTheDocument();
+  });
+});

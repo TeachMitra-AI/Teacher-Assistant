@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatResponse } from '../lib/format';
 import { getResource, deleteResource } from '../lib/resources';
-import { RESOURCE_TYPE_META } from '../config';
+import { resourceTypeMeta } from '../config';
 import { ApiError } from '../api';
 import type { LibraryResource } from '../types';
 
@@ -50,7 +50,7 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
     }
   }
 
-  const TypeIcon = resource ? RESOURCE_TYPE_META[resource.type].icon : null;
+  const TypeIcon = resource ? resourceTypeMeta(resource.type).icon : null;
 
   return (
     <div className="page">
@@ -79,7 +79,7 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 {TypeIcon && (
                   <span className="resource-doc-type">
                     <TypeIcon size={15} aria-hidden="true" />
-                    {RESOURCE_TYPE_META[resource.type].label}
+                    {resourceTypeMeta(resource.type).label}
                   </span>
                 )}
                 <h1 className="resource-doc-title">{resource.title}</h1>
@@ -90,13 +90,17 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 </p>
               </div>
               <div className="resource-doc-actions">
-                <button
-                  type="button"
-                  className="btn-primary resource-doc-edit"
-                  onClick={() => navigate(`/library/${resource.id}/edit`)}
-                >
-                  <Pencil size={15} aria-hidden="true" /> Edit
-                </button>
+                {/* A slide deck is edited through its slides, which the Markdown workspace can't do (the server
+                    rejects a text-only save of a deck); the deck editor arrives with Teaching Slides' editor. */}
+                {resource.type !== 'slides' && (
+                  <button
+                    type="button"
+                    className="btn-primary resource-doc-edit"
+                    onClick={() => navigate(`/library/${resource.id}/edit`)}
+                  >
+                    <Pencil size={15} aria-hidden="true" /> Edit
+                  </button>
+                )}
                 <button
                   type="button"
                   className="icon-btn resource-doc-delete"

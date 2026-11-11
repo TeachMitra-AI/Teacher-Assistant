@@ -15,7 +15,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { spacing, radius } from '../../theme/tokens';
 import { listResources, deleteResource } from '../../api/resources';
 import { ApiError } from '../../api/client';
-import { RESOURCE_TYPE_META, RESOURCE_TYPES } from '../../config';
+import { RESOURCE_TYPE_META, RESOURCE_TYPES, resourceTypeMeta } from '../../config';
 import type { LibraryResource, ResourceType } from '../../types';
 import { navigationRef } from '../../navigation/navigationRef';
 
@@ -193,7 +193,7 @@ export function ResourceListScreen({ navigation }: Props) {
           contentContainerStyle={styles.list}
           testID="library-list"
           renderItem={({ item }) => {
-            const Icon = RESOURCE_TYPE_META[item.type].icon;
+            const Icon = resourceTypeMeta(item.type).icon;
             return (
               <Card style={styles.card}>
                 <Pressable
@@ -207,7 +207,7 @@ export function ResourceListScreen({ navigation }: Props) {
                         an eyebrow label, not a muted caption (UI_REFINED.md
                         §12.1). */}
                     <ThemedText style={[styles.cardType, { color: colors.orange }]}>
-                      {RESOURCE_TYPE_META[item.type].label}
+                      {resourceTypeMeta(item.type).label}
                     </ThemedText>
                   </View>
                   <ThemedText style={styles.cardTitle} numberOfLines={2}>{item.title}</ThemedText>

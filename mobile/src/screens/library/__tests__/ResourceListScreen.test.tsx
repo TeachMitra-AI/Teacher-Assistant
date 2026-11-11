@@ -151,3 +151,29 @@ describe('ResourceListScreen', () => {
     await waitFor(() => expect(screen.getByText('Photosynthesis Lesson')).toBeTruthy());
   });
 });
+
+// Teaching Slides, Slice 1: installed app builds lag the server, so a `slides` deck made on the web (or any type this
+// build doesn't know) must render as a card instead of throwing, and no Slides filter chip appears yet.
+describe('ResourceListScreen — resource types', () => {
+  beforeEach(() => {
+    listResources.mockReset();
+  });
+
+  it('renders a slides deck and an unknown type alongside known ones', async () => {
+    listResources.mockResolvedValueOnce([
+      RESOURCE,
+      { ...RESOURCE, id: 'res2', type: 'slides', title: 'Photosynthesis deck' },
+      { ...RESOURCE, id: 'res3', type: 'something_new', title: 'Future thing' },
+    ]);
+    await act(async () => {
+      renderScreen();
+    });
+    await waitFor(() => expect(screen.getByText('Photosynthesis deck')).toBeTruthy());
+    const list = within(screen.getByTestId('library-list'));
+    expect(list.getByText('Future thing')).toBeTruthy();
+    expect(list.getByText('Slides')).toBeTruthy();
+    expect(list.getByText('General Resource')).toBeTruthy();
+    // The only "Slides" on screen is the card's type label: there's no filter chip for it.
+    expect(screen.getAllByText('Slides')).toHaveLength(1);
+  });
+});
