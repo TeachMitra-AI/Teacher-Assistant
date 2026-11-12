@@ -43,7 +43,7 @@
 | Phase 1 analysis | Whole-MVP code analysis (handoff `b30cef81`, superseded) | `[x]` Done; findings in §9.7 |
 | **Slice 1: Server foundation** | Flags, slides Gemini instance, deck schema, prompt, `generate-slides` (topic), `slides` Library type + guards, limiter, budget, telemetry, unknown-type fallback (web + mobile) | `[~]` **Implemented, gated (P3) and reviewed twice:** 0 must-fix / 0 should-fix open; 4 nits deferred (P6). Commit `1380630`, pushed; PR #182 CI green. Merge only after all five slices (D16) |
 | Slice 2: More sources + diagrams | Lesson-plan source, textbook pages, diagram pass, per-slide AI assist endpoint | `[~]` **Implemented (server only), reviewed (should-fix #1 and nits #2, #5, #7 fixed), gated.** Commit `fcd0094`, pushed; PR #182 CI green (P3). Nits #3, #4, #6 deferred (P6) |
-| Slice 3: Client core | `slides.ts`, `SlideView`, generation page, Library card / filter / deck viewer, lazy routes | `[~]` **Implemented, reviewed, committed (`a6166c7`, CI green) and browser-tested** (P3): 5 UI bugs found and fixed (uncommitted). Textbook-page generation blocked by B1; B2/B3 need decisions (P6) |
+| Slice 3: Client core | `slides.ts`, `SlideView`, generation page, Library card / filter / deck viewer, lazy routes | `[~]` **Implemented, reviewed, committed (`a6166c7`, CI green) and browser-tested** (P3): 5 UI bugs found and fixed; B1–B3 resolved by D20–D23; review fixes #1–#6 done. All committed as `80c404b`, pushed; PR #182 CI green. Live re-test of key rotation and textbook-page decks **passed 2026-11-12** (P3); F1–F3 in P6 |
 | Slice 4: Editor | Reducer + undo, three-pane / bottom sheet / phone list, assist preview, "Make slides from this" | `[ ]` |
 | Slice 5: Present + offline + PDF | `PresentMode`, teacher view, wake lock, IndexedDB cache, print/PDF, WhatsApp share | `[ ]` |
 | Phase 2 / 3 | §12 | `[ ]` Not before the §13 metrics are met |
@@ -51,7 +51,9 @@
 - **Completed:** planning document (PR #182); Phase 0 topic-source measurement (§10.1); Phase 1 code
   analysis (§9.7); product decisions D12–D15 (§15); Slice 1 code and tests (handoff `dd913171`); review fixes #1–#3 (handoff `69a396a5`); two `/review-change` rounds.
 - **Also completed:** Slice 2 (commit `fcd0094`); Slices 1–2 pushed to PR #182 (CI green on `fcd0094`).
-- **In progress:** Slice 3 browser-test fixes, decisions A–C (D20–D23) and the review fixes: all implemented and gated, uncommitted, awaiting your review.
+- **Also completed:** Slice 3 browser-test fixes, decisions A–C (D20–D23) and review fixes #1–#6: committed as `80c404b`, pushed; PR #182 CI green (Secret scan, Server, Client, Mobile).
+- **Also completed:** live re-test of key rotation (D21) and textbook-page decks, 2026-11-12: pass (P3; findings F1–F3 in P6).
+- **In progress:** none. Next: Slice 4.
 - **Remaining:** Slices 4–5; Phase 0 open items; pending decisions in §15; a manual browser check of Slice 3's UI
   (deferred by the user until all five slices land).
 - **Current blockers:** none for Slice 4. **Before enabling `SLIDES_ENABLED` for any teacher:**
@@ -147,11 +149,13 @@ its body is read, which would abort every generation. The route listens on `res`
 | 2026-11-11 | Decisions A–C (D20–D22), `server/` gate | `npx prisma generate` `EPERM` (engine DLL held by a running local `node src/index.js`; not stopped); lint pass; **tests pass: 111 files, 2932 tests** (+37 vs the previous server run: key rotation, error parsing, budget refund, route refunds, validation retry, bullet bounds). Two existing assertions changed **by decision**, not weakened: a 404 now classifies as `model_unavailable` (was `client_error`; still non-retriable on the same key), and a model-emitted diagram slide is still a 502 but now after the one validation retry (2 calls, 1 budget unit). `client/` and `mobile/` unchanged this round. Not run live: key rotation against the real pool, textbook-page decks |
 | 2026-11-12 | `/review-change` of the uncommitted changes (browser-test fixes plus decisions A–C) vs `a6166c7` (AI-assisted, run by the user) | 0 must-fix, 3 should-fix, 3 nits, 1 pre-existing. #1 the model-availability rotation turned ‘busy’ into ‘unavailable’ when the only key with the model was rate-limited; #2 a 1-hour skip after one 404 took a one-key pool (Coach too) down for an hour; #3 refunding failures removed the daily cap on expensive validation failures; #4 all-keys `API_KEY_INVALID` reported as a generic outage; #5 per-call warning volume; #6 deck re-parsed on every render |
 | 2026-11-12 | Review fixes #1–#6 (D21 refined, D23), then full gates | `server/`: `npx prisma generate` **pass** (Prisma Client v6.19.3; the file lock is gone since the local servers were stopped), lint pass, **tests pass: 112 files, 2962 tests** (+30 vs the previous server run: key-pool filter, model-aware selection and cooldown, log throttle, `sendAiError`, refund only without output). `client/`: lint pass (pre-existing warning only), build pass, tests on Node v26: **1282 passed**, 57 failed (the same 5 known files). `mobile/` untouched. Regression checks: the #6 client test was run with the memoization temporarily removed and **fails (deck parsed 4 times, expected 1)**; the #1 test was traced against the old selection logic (it ended as a 404) but not executed against it. Existing assertions changed **by decision D23**, not weakened: a deck failing validation, a truncated or malformed answer and an unreadable-pages verdict now keep the unit (they were refunded), and the assist test now separates ‘upstream failure refunds’ from ‘malformed answer keeps’. Not run live: key rotation against the real key pool; textbook-page decks |
+| 2026-11-12 | **Live re-test on `80c404b`** (Chrome, Super Admin, local `dev.db`; server `node src/index.js` started by the agent, client Vite dev; 7-key pool; Diagrams off, 6 slides, nothing saved) | **Run 1, topic "Photosynthesis", Class 7 Science:** 504 after 90 s. `callsMade: 2`, `modelResponses: 0`, `outputTokens: 0`, `budgetRefunded: true`, no `[gemini] upstream error` line. Cause: `SLIDES_GEMINI_ENDPOINT` was unset, so slides fell back to the app's `GEMINI_ENDPOINT` = **gemini-3.6-flash**, which never answered within the 60 s per-call timeout (retry hit the 90 s deadline). Timeouts are retried without key rotation, by design (`gemini.js` timeout branch). **Fix (environment only):** `SLIDES_GEMINI_ENDPOINT` = gemini-2.5-flash added to the local `server/.env`; Coach keeps `GEMINI_ENDPOINT`. **Run 2, same topic:** **200 in 19.5 s**, 1 call, 6 slides, prompt 1119 / output 904 / thinking 2837 tokens, `budgetRefunded: false`. **Run 3, textbook page** (one synthetic PNG, original text on the water cycle with a distinctive "Meena, Nagpur" activity): **200 in 53.6 s**, 6 slides grounded on the page (slide 4 "Understanding Condensation: Meena's Activity"). **Key rotation (D21) verified live:** 6 consecutive `404 NOT_FOUND` → `model_unavailable` for gemini-2.5-flash on 6 different key fingerprints, then success on the 7th; `callsMade: 7`, `modelResponses: 1`. One 401 before it was a normal access-token refresh. **Budget:** refund without model output (run 1) and no refund on success (runs 2–3) verified; "validation failure keeps the unit" not exercised live (unit tests only). **New findings:** F1 only 1 of 7 keys serves gemini-2.5-flash, so slides depend on one key's quota; F2 the pages deck used 9071 thinking + 914 output = 9985 of the 10240 cap (risk of `OUTPUT_TRUNCATED` for 10-slide or 3-page decks); F3 the route log records `code: 23` (the timeout `DOMException`'s numeric code) and `status: undefined` for a deadline, instead of a string code (`resources.js` `error.code \|\| 'UPSTREAM_ERROR'`); the client still got the correct 504. Not tested live: diagrams, lesson-plan source, assist, 10-slide length, PDF |
 
 - **Manual testing:** none. The route was exercised only through Supertest with Gemini's fetch mocked.
 - **Unverified (Slice 2):** live behaviour of the lesson-plan, pages and assist prompts; whether the model sets
   `diagramIntent` sensibly; tokens and latency with page images and with 2 diagram calls; whether 10240 tokens is
-  enough for a deck from pages (§10.1 item 8 still open).
+  enough for a deck from pages (§10.1 item 8 still open). Partly measured 2026-11-12: a 1-page, 6-slide pages deck
+  succeeded at 9985 of 10240 output tokens (F2 in P6); 10-slide and 3-page decks are still unmeasured.
 - **Unverified:** live Gemini behaviour of the real Slice 1 prompt (count accuracy, layout compliance,
   tokens, latency); per-key availability of 2.5-flash; whether thinking counts toward `maxOutputTokens`
   on 2.5-flash; proxy timeout for a ~30–90 s request; client results on Node 20; all device behaviour (§16).
@@ -161,17 +165,19 @@ its body is read, which would abort every generation. The route listens on `res`
 1. `[x]` Slice 1 analysis and implementation (handoff `dd913171`, consumed).
 2. `[~]` Slice 1: implemented, gated, reviewed and committed to PR #182 with the plan; awaiting CI (incl. client
    tests on Node 20). PR #182 is not merged until all five slices are done (D16).
-3. `[!]` Before enabling the flag: per-key 2.5-flash probe and thinking-vs-cap check (§14 Phase 0); a live
-   smoke test of the Slice 1 prompt; ship a mobile build with the unknown-type fallback.
+3. `[!]` Before enabling the flag: per-key 2.5-flash probe (**still pending**; F1: only 1 of 7 keys served it on
+   2026-11-12) and thinking-vs-cap check (§14 Phase 0; see F2); ship a mobile build with the unknown-type fallback.
+   The live smoke test of the Slice 1 prompt is **done** (2026-11-12, topic deck 200 in 19.5 s, 6 slides; P3).
 4. `[x]` Slice 2: implemented, reviewed, fixed, gated, committed (`fcd0094`) and pushed; CI green.
 5. `[!]` Confirm D18 (assist spends a slides-budget unit) — product call.
-6. `[~]` Slice 3: implemented, gated, self-reviewed (P2, P3). **Not committed.** Needs a browser check before release
-   (with Slice 5's manual QA, per the user's plan).
+6. `[~]` Slice 3: implemented, gated, reviewed, browser-tested and committed (`a6166c7`, then fixes in `80c404b`),
+   pushed; CI green. Live re-test of key rotation and textbook-page decks passed 2026-11-12 (P3).
 7. `[ ]` Slices 4 → 5 in order, each implement → gate → review → commit on this branch. Fold in the P6 items named for each slice.
 
-**Exact next action:** the browser-test fixes, decisions A–C and the review fixes (D20–D23) are implemented and gated but **uncommitted**;
-the user reviews them, then approves the commit to PR #182. A live re-test of key rotation (D21) and of textbook-page
-decks is still to do (it needs the local servers started again). PR #182 stays open until all five slices are done (D16).
+**Exact next action:** the browser-test fixes, decisions A–C and the review fixes (D20–D23) are committed (`80c404b`)
+and pushed, and CI is green. The live re-test of key rotation (D21) and of textbook-page decks **passed on
+2026-11-12** (P3), after setting `SLIDES_GEMINI_ENDPOINT` to gemini-2.5-flash in the local `.env`; F1–F3 (P6) were found.
+Next: the user reviews these results, then Slice 4 starts with a fresh `/analyze-change`. PR #182 stays open until all five slices are done (D16).
 
 ### P5. New chat handoff
 
@@ -179,10 +185,12 @@ decks is still to do (it needs the local servers started again). PR #182 stays o
   See P2 for files and behaviour, P3 for the real gate and review results, P6 for deferred items.
 - **Committed and pushed:** Slice 1 `1380630`, Slice 2 `fcd0094` (server: lesson-plan source,
   `generate-slides-from-source`, diagram pass, `slides/assist`). PR #182 CI green on `fcd0094`.
-- **Implemented, uncommitted:** Slice 3 (client): `lib/slides.ts`, `SlideView`, `DeckViewer`, `/slides/new`, Generator
-  switch, Library filter + thumbnails, deck viewer + Duplicate in `ResourceView`. See P2's Slice 3 table.
-- **In progress:** Slice 3 commit (user approval required). PR #182 stays open until Slices 1–5 are all done (D16);
-  every slice goes on `docs/teaching-slides-plan`.
+- **Committed and pushed:** Slice 3 (client) `a6166c7`: `lib/slides.ts`, `SlideView`, `DeckViewer`, `/slides/new`, Generator
+  switch, Library filter + thumbnails, deck viewer + Duplicate in `ResourceView` (see P2's Slice 3 table). Browser-test
+  fixes, D20–D23 and review fixes #1–#6: `80c404b`. PR #182 CI green on `80c404b`.
+- **Live re-test (2026-11-12):** key rotation and a textbook-page deck passed (P3). Local `server/.env` now sets
+  `SLIDES_GEMINI_ENDPOINT` = gemini-2.5-flash (the app's `GEMINI_ENDPOINT` is gemini-3.6-flash, which hung for slides).
+  PR #182 stays open until Slices 1–5 are all done (D16); every slice goes on `docs/teaching-slides-plan`.
 - **Slice 4 starts from:** `SlideView` (the editor canvas reuses it as-is), `DeckViewer` (filmstrip pattern),
   `parseDeck`/`saveDeck` in `lib/slides.ts`, the `slides/assist` route (Slice 2) for Simplify/Regenerate preview → Apply,
   `/slides/new?from=<lessonPlanId>` for "Make slides from this", and R4 (redirect `/library/:id/edit` for decks). A
@@ -198,8 +206,12 @@ decks is still to do (it needs the local servers started again). PR #182 stays o
   `generate-from-source` (attachment chain) and `server/src/learningRepresentation/rendering/renderer.js`.
 - **Next step:** see P4.
 - Uncommitted files in the working tree that are **not** part of this feature and must be left alone:
-  `README.md`, `README-RAJEEV.md`. `client/tsconfig.tsbuildinfo` was already modified and is rewritten by
-  every client build; it is not part of any Teaching Slides commit.
+  `README.md`, `README-RAJEEV.md`, `brag-output-2026-11-12-sarastech/`, and the Coach "requested language" work
+  (`server/src/assistant/requestedLanguage.js` and its test, `server/src/index.js`, `server/src/lib/classroomPlan.js`,
+  `server/src/prompts.js`, `server/test/prompts.test.js`, `server/test/responseLanguage.test.js`,
+  `client/src/pages/CoachPage.tsx` and its test, `mobile/src/screens/coach/CoachScreen.tsx` and its test).
+  `client/tsconfig.tsbuildinfo` was already modified and is rewritten by every client build; it is not part of any
+  Teaching Slides commit.
 
 ### P6. Deferred improvements
 
@@ -219,13 +231,16 @@ Non-blocking findings from the Slice 1 reviews (AI-assisted, 2026-11-11). None i
 | R15 | ~~Slice 3: the Generator's "Teaching Slides" switch has no test~~ **Done** (review fix #3). Still untested: the `/slides/new` route gate in `App.tsx` (no App-level test harness exists; same `SLIDES_ENABLED` constant, and the server gates every slides route) | Building an App test harness is out of proportion | Add when an App routing test harness exists | Later |
 | R16 | Slice 3 review #4: a title-layout slide renders an `h1` inside a page that already has one | Screen-reader heading list only | Render slide headings as `h2`/`h3` (styling is by class) | Slice 4 (editor reuses `SlideView`) |
 | R17 | Slice 3 review #5: each filmstrip thumbnail of a diagram slide mounts the full diagram view (recharts for `graph_chart`) | ≤ 2 diagram slides per deck | Draw a placeholder for diagrams when `thumbnail` | If low-end phones show lag (Slice 5 QA) |
-| ~~B1~~ | **Resolved by D20 (decision A):** one over-limit field rejected the whole deck (4 of 6 live responses) | — | Prompt still asks for 120 characters; the schema accepts 160 (`MAX_BULLET_REQUESTED` / `MAX_BULLET`); a deck that still fails validation is regenerated **once** in the same request and budget unit | Done (uncommitted) |
-| ~~B2~~ | **Resolved by D21 (decision B):** most calls failed in about 1 s because a 404 (model not available on a key) did not rotate keys, and the status wasn't logged | — | Codes logged (throttled); 404 and 400 `API_KEY_INVALID` rotate; the 404 key is skipped for **that model** for 5 min, doubling to 1 h, reset on success; a key that has the model but is rate-limited is preferred over a free key that lacks it (429 + `retryAt`, not ‘unavailable’); all keys 404 = configuration error, later requests fail with no call until the cooldown lapses; other 400s never rotate | Done (uncommitted); still needs a live re-test |
-| ~~B3~~ | **Resolved by D22/D23 (decision C):** failed generations spent the daily budget | — | The slides unit is refunded only when a request ends with no deck/slide **and no model output** (`outputTokens === 0`, no response); validation failures, truncated or malformed answers and unreadable-pages verdicts keep the unit; success keeps it; Cancel and the page route's attachment unit are not refunded | Done (uncommitted) |
+| ~~B1~~ | **Resolved by D20 (decision A):** one over-limit field rejected the whole deck (4 of 6 live responses) | — | Prompt still asks for 120 characters; the schema accepts 160 (`MAX_BULLET_REQUESTED` / `MAX_BULLET`); a deck that still fails validation is regenerated **once** in the same request and budget unit | Done (`80c404b`); live textbook-page deck passed 2026-11-12 (P3) |
+| ~~B2~~ | **Resolved by D21 (decision B):** most calls failed in about 1 s because a 404 (model not available on a key) did not rotate keys, and the status wasn't logged | — | Codes logged (throttled); 404 and 400 `API_KEY_INVALID` rotate; the 404 key is skipped for **that model** for 5 min, doubling to 1 h, reset on success; a key that has the model but is rate-limited is preferred over a free key that lacks it (429 + `retryAt`, not ‘unavailable’); all keys 404 = configuration error, later requests fail with no call until the cooldown lapses; other 400s never rotate | Done (`80c404b`); verified live 2026-11-12 (6 × 404 rotated to the 7th key, P3) |
+| ~~B3~~ | **Resolved by D22/D23 (decision C):** failed generations spent the daily budget | — | The slides unit is refunded only when a request ends with no deck/slide **and no model output** (`outputTokens === 0`, no response); validation failures, truncated or malformed answers and unreadable-pages verdicts keep the unit; success keeps it; Cancel and the page route's attachment unit are not refunded | Done (`80c404b`) |
 | B4 | After a *failed* Regenerate the old deck comes back at slide 1 (the viewer is unmounted while generating) | Minor; a successful Regenerate should reset anyway | Hide the viewer instead of unmounting it during Regenerate | Slice 4 |
 | B5 | The thumbnail strip shows a white native scrollbar on the dark card | Cosmetic | Style the strip's scrollbar | Slice 4/5 polish |
 | B6 | **Environment, not code:** the repo is in OneDrive; its sync touches files (including `node_modules`), so `node --watch` restarts the API and Vite reloads the page, killing 30–50 s slides requests (seen live: a "Network error" and a wiped form) | Local setup | For manual testing run `node src/index.js` (no `--watch`) and `vite preview`, or move the repo out of OneDrive / pause sync | Before Slice 5 manual QA |
 | R9 | Regenerate on an `explain_diagram` slide keeps the old diagram, which was grounded on the old text | The text should stay on the same point; re-rendering costs a call | Offer "Redraw diagram" in the editor, or re-render on Apply | Slice 4 (editor UX) |
+| F1 | Live test 2026-11-12: only 1 of 7 keys serves gemini-2.5-flash, so every slides request depends on that key's quota; the app's `GEMINI_ENDPOINT` (gemini-3.6-flash) hung for slides | Environment: per-key model access is a Google-account setting | Before enabling the flag: run the per-key probe (§14) and either enable 2.5-flash on more keys or pick a model that answers on most keys; set `SLIDES_GEMINI_ENDPOINT` explicitly in every environment | Before enabling `SLIDES_ENABLED` |
+| F2 | Live test 2026-11-12: a 1-page, 6-slide deck used 9985 of the 10240 output-token cap (9071 thinking) | Not failing yet | Measure a 10-slide and a 3-page deck; then raise `SLIDES_LLM_MAX_OUTPUT_TOKENS` (max 16384) or cap thinking | Phase 0 measurement, before the flag |
+| F3 | Live test 2026-11-12: a deadline timeout logs `code: 23` and `status: undefined` (the `DOMException`'s numeric code) in `[resources.generateSlides] completed`; the client gets the correct 504 | Telemetry only | Log a string code for timeouts in the slides outcome log; check with `/debug-issue` | Next server change |
 | R7 | Include toggles only steer the prompt; e.g. a question slide returned with `questions: false` is still accepted | Prompt compliance was good in Phase 0; strict rejection costs a retry | Reject disabled layouts server-side (as review fix #1 does for `explain_diagram`), or label the toggles best-effort in the UI | Decide in Slice 3 (when the toggles get UI) |
 
 Pre-existing items found during the reviews (not caused by Teaching Slides, not changed by it):
@@ -948,6 +963,8 @@ deck (title → objectives → explanation → example → question → activity
 8. **Not measured:** generation from textbook pages (needs a real page photo or PDF), languages
    other than en/hi, the diagram pass (calls 2–3), and `thinkingBudget` settings. Variance is
    large, especially in thinking tokens, so treat all figures as order-of-magnitude.
+   *Update 2026-11-12 (P3):* one live textbook-page deck (1 page, 6 slides, gemini-2.5-flash) used 9071 thinking +
+   914 output = 9985 of the 10240 cap; see F2 in P6. 10-slide and 3-page decks remain unmeasured.
 
 **Phase 1: MVP, web PWA (estimate: 3–4 weeks for one engineer, [Assumption]).** Everything below
 must ship, behind `SLIDES_ENABLED` / `VITE_SLIDES_ENABLED` (both default off):
