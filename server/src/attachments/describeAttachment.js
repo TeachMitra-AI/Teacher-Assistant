@@ -82,7 +82,8 @@ async function describeAttachment({ gemini, attachments, query, language = 'en',
 
   return gemini.generateContent(
     { systemInstruction, userText, language, attachments: geminiAttachments },
-    { correlationId }
+    // The only generateContent caller that may use the attachment fallback model (if one is configured).
+    { correlationId, allowFallback: true }
   );
 }
 
