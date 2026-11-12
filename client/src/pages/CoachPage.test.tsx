@@ -342,3 +342,54 @@ describe('CoachPage Classroom Mode', () => {
     expect(await ask(user, 'First')).not.toHaveProperty('classroomMode');
   });
 });
+
+// The server answers in a language requested in the message ("give me the answer in Hindi") and returns it; the dropdown
+// follows so later turns keep it, unless the teacher changed it while the turn was in flight.
+describe('CoachPage follows the language the server answered in', () => {
+  function answerIn(language: string) {
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' ? { success: true, text: 'उत्तर।', queryId: 'q9', language } : { queries: [] }
+    ) as never);
+  }
+
+  test('a requested language carries over to the next turn', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickInPanel(user, 'Language', 'en');
+    answerIn('hi');
+
+    expect((await ask(user, 'Give me the answer in Hindi')).language).toBe('en');
+    expect((await ask(user, 'And a follow-up')).language).toBe('hi');
+  });
+
+  test('an unknown language code is ignored', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickInPanel(user, 'Language', 'en');
+    answerIn('xx');
+
+    await ask(user, 'First');
+    expect((await ask(user, 'Second')).language).toBe('en');
+  });
+
+  test('a dropdown change made while the turn was in flight wins', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickInPanel(user, 'Language', 'en');
+    let resolveCoach: (value: unknown) => void = () => {};
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' ? new Promise((resolve) => { resolveCoach = resolve; }) : { queries: [] }
+    ) as never);
+
+    await ask(user, 'Give me the answer in Hindi');
+    await pickInPanel(user, 'Language', 'bn');
+    // loadHistory() runs right after the language decision, so a new history call means the response was handled.
+    const historyCalls = () => mockedApi.mock.calls.filter(([path]) => path !== '/coach').length;
+    const historyBefore = historyCalls();
+    resolveCoach({ success: true, text: 'উত্তর।', queryId: 'q9', language: 'hi' });
+    await waitFor(() => expect(historyCalls()).toBeGreaterThan(historyBefore));
+
+    answerIn('bn');
+    expect((await ask(user, 'Next')).language).toBe('bn');
+  });
+});

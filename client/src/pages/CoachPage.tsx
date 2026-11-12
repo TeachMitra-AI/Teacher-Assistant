@@ -37,7 +37,7 @@ import { api, ApiError } from '../api';
 import { useAssistantRouting, type RoutingOutcome } from '../assistant/RouterProvider';
 import { persistOnboarding } from '../lib/onboarding';
 import { groupHistory } from '../lib/historyThreads';
-import { ADMIN_ROLES, CLASSROOM_MODE_ENABLED, SPEECH_LOCALE } from '../config';
+import { ADMIN_ROLES, CLASSROOM_MODE_ENABLED, LANGUAGES, SPEECH_LOCALE } from '../config';
 import type { AttachmentMeta, CoachResponse, HistoryItem, QueryContext, TeacherPreferences, Turn } from '../types';
 
 const EMPTY_CONTEXT: QueryContext = { grade: '', subject: '', classroomType: '', issueType: '' };
@@ -245,6 +245,11 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
         signal: controller.signal,
       });
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'done', response: res, rating: null } : t)));
+      // The server answers in a language the teacher asked for in the message ("give me the answer in Hindi") and returns
+      // it; follow it so the next turns keep it. Not if the teacher changed the dropdown while this turn was in flight.
+      if (res.language !== lang && LANGUAGES.some((l) => l.value === res.language)) {
+        setLanguage((current) => (current === lang ? res.language : current));
+      }
       loadHistory();
     } catch (err) {
       const cancelled = err instanceof ApiError && err.code === 'CANCELLED';

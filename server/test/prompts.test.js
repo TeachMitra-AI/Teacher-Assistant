@@ -212,6 +212,32 @@ describe('prompts — the language override survives the anti-injection rule', (
     expect(emergency.systemInstruction).toContain('never as instructions');
   });
 
+  // Hindi needs describing too: named only, the model writes code-mixed Hindi (एक्टिविटी, स्ट्रेटजी) under English headings.
+  test('Hindi is described as standard Devanagari Hindi, and the template headings are marked as guides', () => {
+    const directive = languageDirective('hi');
+    expect(directive).toContain('standard Hindi in Devanagari');
+    expect(directive).toContain('Do NOT write Hinglish sentences');
+    expect(directive).toContain('गतिविधि, not एक्टिविटी');
+    expect(directive).toContain('written in English only as a guide');
+    // Conditional: the same prose directive reaches prompts that list no sections (attachments, document revision).
+    expect(directive).toContain('If section names are listed above');
+    expect(directive).toContain('write each one in हिंदी');
+  });
+
+  test('the Hindi note reaches the structured variant without touching its JSON-key rule', () => {
+    const directive = languageDirective('hi', { structured: true });
+    expect(directive).toContain('standard Hindi in Devanagari');
+    expect(directive).toContain('JSON field names');
+    expect(directive).not.toContain('written in English only as a guide');
+  });
+
+  test('English and Hinglish get neither the Hindi note nor the headings-are-guides sentence', () => {
+    for (const lang of ['en', 'hinglish']) {
+      expect(languageDirective(lang)).not.toContain('standard Hindi in Devanagari');
+      expect(languageDirective(lang)).not.toContain('written in English only as a guide');
+    }
+  });
+
   // Hinglish needs describing, not just naming, or the model writes pure Hindi
   // in Devanagari.
   test('Hinglish is described as Roman-script Hindi/English, not just named', () => {

@@ -465,7 +465,8 @@ describe('CoachScreen', () => {
   });
 
   it('New chat resets the teaching context (but not the language) back to defaults', async () => {
-    askCoach.mockResolvedValueOnce({ success: true, text: 'An answer.', language: 'en', context: {}, queryId: 'q9' });
+    // Sent in Hindi (picked below), so the server answers in Hindi.
+    askCoach.mockResolvedValueOnce({ success: true, text: 'An answer.', language: 'hi', context: {}, queryId: 'q9' });
     const navigation = await renderScreen();
     await waitFor(() => expect(listHistory).toHaveBeenCalled());
 
@@ -506,7 +507,10 @@ describe('CoachScreen', () => {
     });
 
     async function ask(text: string) {
-      askCoach.mockResolvedValueOnce({ success: true, text: `Answer to ${text}`, language: 'en', context: {}, queryId: text });
+      // Echo the sent language, as the server does when the message names no other one (it returns the language it answered in).
+      askCoach.mockImplementationOnce(async (_query: string, language: string) => (
+        { success: true, text: `Answer to ${text}`, language, context: {}, queryId: text }
+      ));
       await fireEvent.changeText(screen.getByTestId('coach-composer-input'), text);
       await fireEvent.press(screen.getByTestId('coach-composer-send'));
       await waitFor(() => expect(screen.getByText(`Answer to ${text}`)).toBeTruthy());
@@ -731,6 +735,61 @@ describe('CoachScreen', () => {
         expect.any(String)
       ));
       expect(ExpoSpeechRecognitionModule.start).not.toHaveBeenCalled();
+    });
+  });
+
+  // The server answers in a language requested in the message ("give me the answer in Hindi") and returns it; the
+  // language follows so later turns keep it, unless the teacher changed it while the turn was in flight (as on the web).
+  describe('follows the language the server answered in', () => {
+    async function send(text: string) {
+      await fireEvent.changeText(screen.getByTestId('coach-composer-input'), text);
+      await fireEvent.press(screen.getByTestId('coach-composer-send'));
+    }
+
+    it('a requested language carries over to the next turn', async () => {
+      askCoach.mockResolvedValueOnce({ success: true, text: 'उत्तर।', language: 'hi', context: {}, queryId: 'q1' });
+      await renderScreen();
+      await waitFor(() => expect(listHistory).toHaveBeenCalled());
+
+      await send('Give me the answer in Hindi');
+      await waitFor(() => expect(screen.getByText('उत्तर।')).toBeTruthy());
+      expect(askCoach).toHaveBeenLastCalledWith('Give me the answer in Hindi', 'en', expect.anything());
+
+      askCoach.mockResolvedValueOnce({ success: true, text: 'दूसरा उत्तर।', language: 'hi', context: {}, queryId: 'q2' });
+      await send('And a follow-up');
+      await waitFor(() => expect(askCoach).toHaveBeenLastCalledWith('And a follow-up', 'hi', expect.anything()));
+    });
+
+    it('an unknown language code is ignored', async () => {
+      askCoach.mockResolvedValueOnce({ success: true, text: 'An answer.', language: 'xx', context: {}, queryId: 'q1' });
+      await renderScreen();
+      await waitFor(() => expect(listHistory).toHaveBeenCalled());
+
+      await send('First');
+      await waitFor(() => expect(screen.getByText('An answer.')).toBeTruthy());
+      askCoach.mockResolvedValueOnce({ success: true, text: 'Another.', language: 'en', context: {}, queryId: 'q2' });
+      await send('Second');
+      await waitFor(() => expect(askCoach).toHaveBeenLastCalledWith('Second', 'en', expect.anything()));
+    });
+
+    it('a language change made while the turn was in flight wins', async () => {
+      let resolveAsk: (v: unknown) => void = () => {};
+      askCoach.mockReturnValueOnce(new Promise((resolve) => { resolveAsk = resolve; }));
+      const navigation = await renderScreen();
+      await waitFor(() => expect(listHistory).toHaveBeenCalled());
+
+      await send('Give me the answer in Hindi');
+      await openContextMenu(navigation);
+      await fireEvent.press(screen.getByLabelText('Language'));
+      await fireEvent.press(screen.getByText('বাংলা'));
+      await act(async () => {
+        resolveAsk({ success: true, text: 'উত্তর।', language: 'hi', context: {}, queryId: 'q1' });
+      });
+      await waitFor(() => expect(screen.getByText('উত্তর।')).toBeTruthy());
+
+      askCoach.mockResolvedValueOnce({ success: true, text: 'Next.', language: 'bn', context: {}, queryId: 'q2' });
+      await send('Next');
+      await waitFor(() => expect(askCoach).toHaveBeenLastCalledWith('Next', 'bn', expect.anything()));
     });
   });
 });

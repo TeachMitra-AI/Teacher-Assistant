@@ -24,7 +24,9 @@ const LANGUAGE_NAMES = {
 
 // Some languages need more than their name to be actionable: Hinglish must be described, or the model writes pure
 // Hindi in Devanagari. Appended after the main directive so it composes with both variants below.
+// Hindi needs one too: without it the model's "Hindi" for teaching topics is heavily code-mixed (एक्टिविटी, स्ट्रेटजी).
 const LANGUAGE_NOTES = {
+  hi: 'Write natural, grammatically correct standard Hindi in Devanagari script. Do NOT write Hinglish sentences, and do NOT write English words in Devanagari when a common Hindi word exists (for example गतिविधि, not एक्टिविटी; रणनीति, not स्ट्रेटजी; मूल्यांकन, not असेसमेंट). A technical or scientific term with no common Hindi equivalent may keep its English term in brackets after the Hindi one.',
   hinglish:
     'Hinglish means a natural, conversational mix of Hindi and English written in the Roman (Latin) script, the way Indian teachers actually speak in class — use common English words where natural, and write the Hindi words in Roman script, NOT Devanagari. For example: "Bacchon ko groups mein baant do aur unhe ek fun activity dijiye."',
 };
@@ -66,7 +68,9 @@ function languageDirective(language, { structured = false } = {}) {
   // The half-translated clause only makes sense for a non-English target ("don't leave headings in English while the
   // body is in English" is gibberish). Skipped for Hinglish too, which contains English by definition; its note pins the form.
   const halfTranslatedClause =
-    lang === 'en' || lang === 'hinglish' ? '' : ` Do NOT leave the headings in English while the body is in ${name}.`;
+    lang === 'en' || lang === 'hinglish'
+      ? ''
+      : ` Do NOT leave the headings in English while the body is in ${name}. If section names are listed above, they are written in English only as a guide to what each section covers; write each one in ${name}.`;
 
   return `Write your ENTIRE response in ${name}, including every heading and section title.${halfTranslatedClause}${note} The teacher's question may be written in a different language or script; that alone never changes the language you write in — reply in ${name} regardless. ${TEACHER_OVERRIDE_CLAUSE}`;
 }
