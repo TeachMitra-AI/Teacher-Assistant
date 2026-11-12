@@ -237,6 +237,8 @@ export interface LearningRepresentationResponse {
 export interface AttachmentMeta {
   name: string;
   kind: 'image' | 'pdf';
+  /** In-memory object URL so the sent file can be reopened full-size. Owned and revoked by CoachPage when the turn leaves the thread; never persisted, so it is absent after a refresh. */
+  previewUrl?: string;
 }
 
 // One exchange in the session-local chat thread on the Coach page. Each turn calls /coach independently and statelessly.

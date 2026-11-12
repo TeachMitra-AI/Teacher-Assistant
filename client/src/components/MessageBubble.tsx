@@ -155,7 +155,7 @@ export default function MessageBubble({ turn, onFeedback, onRetry, onEdit }: Mes
                 <div className="user-bubble-attachments">
                   {/* Read-only: with no onRemove/onClearAll the tray shows plain chips (see AttachmentTray). */}
                   <AttachmentTray
-                    attachments={turn.attachments!.map((a, i) => ({ id: `${turn.id}-${i}`, name: a.name, kind: a.kind }))}
+                    attachments={turn.attachments!.map((a, i) => ({ id: `${turn.id}-${i}`, name: a.name, kind: a.kind, previewUrl: a.previewUrl }))}
                   />
                 </div>
               )}

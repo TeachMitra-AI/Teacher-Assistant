@@ -29,7 +29,16 @@ vi.mock('../components/WelcomeScreen', () => ({ default: () => null }));
 vi.mock('../components/MessageList', () => ({
   default: <T extends { id: string; query: string }>({ turns, onRetry }: { turns: T[]; onRetry: (turn: T) => void }) => (
     <div>
-      {turns.map((turn) => <button type="button" key={turn.id} onClick={() => onRetry(turn)}>Retry {turn.query}</button>)}
+      {turns.map((turn) => (
+        <button
+          type="button"
+          key={turn.id}
+          data-urls={((turn as { attachments?: { previewUrl?: string }[] }).attachments ?? []).map((a) => a.previewUrl).join(',')}
+          onClick={() => onRetry(turn)}
+        >
+          Retry {turn.query}
+        </button>
+      ))}
     </div>
   ),
 }));
@@ -43,10 +52,20 @@ vi.mock('../components/Sidebar', () => ({
   ),
 }));
 vi.mock('../components/Composer', () => ({
-  default: ({ value, onChange, onSubmit, onClassroomModeChange }: {
+  default: ({ value, onChange, onSubmit, onClassroomModeChange, attachments }: {
     value: string; onChange: (v: string) => void; onSubmit: () => void; onClassroomModeChange: (on: boolean) => void;
+    attachments: { add: (files: File[]) => void };
   }) => (
     <div>
+      <button
+        type="button"
+        onClick={() => attachments.add([
+          new File([new Uint8Array(8)], 'one.png', { type: 'image/png' }),
+          new File([new Uint8Array(8)], 'two.png', { type: 'image/png' }),
+        ])}
+      >
+        Attach images
+      </button>
       <input aria-label="Question" value={value} onChange={(e) => onChange(e.target.value)} />
       <button type="button" onClick={() => onSubmit()}>Send</button>
       <button type="button" onClick={() => onClassroomModeChange(true)}>Classroom Mode</button>
@@ -391,5 +410,67 @@ describe('CoachPage follows the language the server answered in', () => {
 
     answerIn('bn');
     expect((await ask(user, 'Next')).language).toBe('bn');
+  });
+});
+
+// Sent attachments keep an in-memory URL so they can be reopened full-size; the page releases it when the turn leaves the thread.
+describe('CoachPage sent attachment previews', () => {
+  let counter = 0;
+  const revoked: string[] = [];
+
+  beforeEach(() => {
+    counter = 0;
+    revoked.length = 0;
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => `blob:u${counter++}`), configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn((u: string) => { revoked.push(u); }), configurable: true, writable: true });
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' || path === '/coach/attachment' ? { success: true, text: 'An answer.', queryId: 'q9' } : { queries: [] }
+    ) as never);
+  });
+
+  const attachCalls = () => mockedApi.mock.calls.filter(([path]) => path === '/coach/attachment');
+
+  async function sendWithImages(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.click(screen.getByRole('button', { name: 'Attach images' }));
+    await user.type(screen.getByLabelText('Question'), text);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(attachCalls().length).toBeGreaterThan(0));
+    return screen.getByRole('button', { name: `Retry ${text}` });
+  }
+
+  test('a sent turn gets its own URLs while the upload still carries the same files', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const turnButton = await sendWithImages(user, 'Look at these');
+
+    // The composer's own two URLs (u0, u1) were released on send; the turn holds two new ones (u2, u3).
+    expect(turnButton).toHaveAttribute('data-urls', 'blob:u2,blob:u3');
+    expect(revoked).toEqual(['blob:u0', 'blob:u1']);
+    const form = (attachCalls()[0][1] as { body: FormData }).body;
+    expect(form.getAll('files').map((f) => (f as File).name)).toEqual(['one.png', 'two.png']);
+  });
+
+  test('the URLs stay valid while the turn is on screen, even after another question', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await sendWithImages(user, 'Look at these');
+    await ask(user, 'And a follow-up');
+    expect(revoked).toEqual(['blob:u0', 'blob:u1']);
+  });
+
+  test('New chat releases exactly the sent turn\'s URLs', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await sendWithImages(user, 'Look at these');
+    await user.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(revoked).toEqual(['blob:u0', 'blob:u1', 'blob:u2', 'blob:u3']);
+  });
+
+  test('leaving the page releases them too', async () => {
+    const user = userEvent.setup();
+    render(<PageWithRoutes />);
+    await sendWithImages(user, 'Look at these');
+    await user.click(screen.getByRole('button', { name: 'Leave chat' }));
+    expect(revoked).toEqual(['blob:u0', 'blob:u1', 'blob:u2', 'blob:u3']);
   });
 });
