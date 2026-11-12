@@ -352,7 +352,7 @@ describe('GeminiService reliability — fallback model', () => {
     expect(result.text).toBe(SAFE_FALLBACK_MESSAGE);
   });
 
-  test('generateContent (resources, lesson plans, attachments) never uses the fallback', async () => {
+  test('generateContent without the allowFallback opt-in (resources, lesson plans, the assistant) never uses the fallback', async () => {
     const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('OK.')]);
     const { service } = makeService({ fallbackEndpoint: FALLBACK });
     const result = await service.generateContent({ systemInstruction: 'Trusted.', userText: 'Untrusted.' });
@@ -383,5 +383,162 @@ describe('GeminiService reliability — fallback model', () => {
     expect(result.metrics.fallbackUsed).toBe(true);
     expect(metricsJson).not.toContain('example.invalid');
     expect(metricsJson).not.toContain('test-fake-key');
+  });
+});
+
+// The attachment route's backup model: generateContent may use the instance's fallback endpoint, but only for a caller that
+// opts in with { allowFallback: true }. Same switching rules and budgets as Coach's fallback above.
+describe('GeminiService reliability — generateContent fallback opt-in (attachments)', () => {
+  const PRIMARY = 'https://example.invalid/generate';
+  const FALLBACK = 'https://example.invalid/fallback';
+  const IMAGE_DATA = 'QUJDREVGRw=='; // "ABCDEFG", stands in for base64 image bytes
+  const timeoutErr = () => Object.assign(new Error('aborted due to timeout'), { name: 'TimeoutError' });
+  const askContent = (service, options) =>
+    service.generateContent(
+      {
+        systemInstruction: 'Trusted.',
+        userText: 'Untrusted question.',
+        attachments: [{ mimeType: 'image/png', data: IMAGE_DATA }],
+      },
+      options
+    );
+  const OPT_IN = { allowFallback: true };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('with the opt-in, a 503 on the primary retries on the fallback and succeeds', async () => {
+    const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('From the fallback.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await askContent(service, OPT_IN);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, FALLBACK]);
+    expect(result.text).toBe('From the fallback.');
+    expect(result.metrics.fallbackUsed).toBe(true);
+  });
+
+  test('with the opt-in, a per-call timeout retries on the fallback', async () => {
+    const { calls } = mockGeminiFetch([{ reject: timeoutErr() }, geminiSuccess('From the fallback.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await askContent(service, OPT_IN);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, FALLBACK]);
+    expect(result.metrics.timedOut).toBe(true);
+    expect(result.metrics.fallbackUsed).toBe(true);
+  });
+
+  test('with the opt-in but no fallback endpoint configured, every retry stays on the primary (unchanged behaviour)', async () => {
+    const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('OK now.')]);
+    const { service } = makeService();
+    const result = await askContent(service, OPT_IN);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, PRIMARY]);
+    expect(result.metrics.fallbackUsed).toBe(false);
+  });
+
+  // The other generateContent callers never pass the opt-in. Strict `=== true`: nothing truthy-but-not-true opts in.
+  test.each([
+    ['no options', undefined],
+    ['an empty options object', {}],
+    ['a correlationId only', { correlationId: 'abc' }],
+    ['allowFallback: false', { allowFallback: false }],
+    ['allowFallback: "true" (a string)', { allowFallback: 'true' }],
+    ['allowFallback: 1', { allowFallback: 1 }],
+  ])('a service that has a fallback endpoint still never switches without the opt-in (%s)', async (_label, options) => {
+    const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('OK.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await askContent(service, options);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, PRIMARY]);
+    expect(result.metrics.fallbackUsed).toBe(false);
+  });
+
+  test('with the opt-in, a 429 retries on the primary, never the fallback', async () => {
+    const { calls } = mockGeminiFetch([geminiRateLimited(), geminiSuccess('Recovered.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await askContent(service, OPT_IN);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, PRIMARY]);
+    expect(result.metrics.fallbackUsed).toBe(false);
+  });
+
+  test.each([400, 401, 403, 404])('with the opt-in, a %i is not retried and never reaches the fallback', async (status) => {
+    const { calls } = mockGeminiFetch([{ status, text: 'no' }]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    await expect(askContent(service, OPT_IN)).rejects.toMatchObject({ status });
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY]);
+  });
+
+  test('with the opt-in, a network error (no status) retries on the primary', async () => {
+    const { calls } = mockGeminiFetch([{ reject: new Error('socket hang up') }, geminiSuccess('OK now.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await askContent(service, OPT_IN);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, PRIMARY]);
+    expect(result.metrics.fallbackUsed).toBe(false);
+  });
+
+  test('with the opt-in, a safety block is neither retried nor sent to the fallback', async () => {
+    const { calls } = mockGeminiFetch([geminiInputBlocked()]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    await expect(askContent(service, OPT_IN)).rejects.toMatchObject({ code: 'INPUT_BLOCKED' });
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY]);
+  });
+
+  test('with the opt-in, fallback attempts draw from the same call budget', async () => {
+    const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK, maxCallsPerRequest: 2, maxRetries: 5 });
+    await expect(askContent(service, OPT_IN)).rejects.toMatchObject({ status: 503 });
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, FALLBACK]);
+  });
+
+  test('with the opt-in, the call count is exactly what it would be without a fallback (retries cap)', async () => {
+    const withFallback = mockGeminiFetch([{ status: 503, text: 'unavailable' }]);
+    await expect(askContent(makeService({ fallbackEndpoint: FALLBACK, maxRetries: 2 }).service, OPT_IN)).rejects.toMatchObject({ status: 503 });
+    const callsWith = withFallback.calls.length;
+    vi.unstubAllGlobals();
+    const without = mockGeminiFetch([{ status: 503, text: 'unavailable' }]);
+    await expect(askContent(makeService({ maxRetries: 2 }).service, OPT_IN)).rejects.toMatchObject({ status: 503 });
+    expect(callsWith).toBe(without.calls.length);
+    expect(callsWith).toBe(3);
+  });
+
+  test('with the opt-in, the overall deadline still stops fallback retries', async () => {
+    const { calls } = mockGeminiFetch([{ status: 500, text: 'boom' }]);
+    // Backoff 500 then 1000 against a 1000ms deadline allows exactly two calls (same as the Coach fallback test above).
+    const { service } = makeService({ fallbackEndpoint: FALLBACK, totalTimeoutMs: 1000, maxRetries: 10, maxCallsPerRequest: 20 });
+    await expect(askContent(service, OPT_IN)).rejects.toMatchObject({ status: 500 });
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, FALLBACK]);
+  });
+
+  test('when both models fail with a 5xx the same error surfaces, and the metrics record that the fallback was tried', async () => {
+    mockGeminiFetch([{ status: 503, text: 'unavailable' }]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK, maxRetries: 2 });
+    const err = await askContent(service, OPT_IN).catch((e) => e);
+    expect(err).toMatchObject({ status: 503, message: 'Gemini API error: 503' });
+    expect(err.metrics).toMatchObject({ fallbackUsed: true, outcome: 'upstream_5xx' });
+  });
+
+  test('the fallback receives exactly the same request body, with the image bytes only in contents', async () => {
+    const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('OK.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    await askContent(service, OPT_IN);
+    expect(calls[1].body).toEqual(calls[0].body);
+    expect(JSON.stringify(calls[1].body.contents)).toContain(IMAGE_DATA);
+    expect(JSON.stringify(calls[1].body.systemInstruction)).not.toContain(IMAGE_DATA);
+    expect(JSON.stringify(calls[1].body.systemInstruction)).not.toContain('Untrusted question.');
+  });
+
+  test('metrics record the switch but never the endpoint URL or key', async () => {
+    mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('OK.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await askContent(service, OPT_IN);
+    const metricsJson = JSON.stringify(result.metrics);
+    expect(result.metrics.fallbackUsed).toBe(true);
+    expect(metricsJson).not.toContain('example.invalid');
+    expect(metricsJson).not.toContain('test-fake-key');
+  });
+
+  test('generateResponse (Coach) still falls back exactly as before, with no opt-in needed', async () => {
+    const { calls } = mockGeminiFetch([{ status: 503, text: 'unavailable' }, geminiSuccess('From the fallback.')]);
+    const { service } = makeService({ fallbackEndpoint: FALLBACK });
+    const result = await ask(service);
+    expect(calls.map((c) => c.url)).toEqual([PRIMARY, FALLBACK]);
+    expect(result.metrics.fallbackUsed).toBe(true);
   });
 });

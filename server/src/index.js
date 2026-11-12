@@ -254,6 +254,9 @@ const ATTACHMENT_LLM_MAX_OUTPUT_TOKENS = parseIntEnv(process.env.ATTACHMENT_LLM_
 const attachmentGemini = new GeminiService({
   keyPool: geminiKeyPool,
   endpoint: ATTACHMENT_GEMINI_ENDPOINT,
+  // Attachment requests only (describeAttachment opts in per call); unset or blank means no fallback. Separate from
+  // GEMINI_FALLBACK_ENDPOINT because this model must accept image and PDF input.
+  fallbackEndpoint: (process.env.ATTACHMENT_GEMINI_FALLBACK_ENDPOINT || '').trim() || undefined,
   timeoutMs: ATTACHMENT_LLM_TIMEOUT_MS,
   totalTimeoutMs: ATTACHMENT_LLM_TOTAL_TIMEOUT_MS,
   maxRetries: ATTACHMENT_LLM_MAX_RETRIES,
