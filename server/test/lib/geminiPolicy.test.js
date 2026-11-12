@@ -3,7 +3,34 @@ const {
   computeBackoffMs,
   classifyGeminiError,
   nextDailyResetAt,
+  parseGoogleError,
 } = require('../../src/lib/geminiPolicy');
+
+describe('geminiPolicy.parseGoogleError', () => {
+  test('reads Google\'s status and the first detail reason', () => {
+    const body = JSON.stringify({
+      error: {
+        code: 400,
+        status: 'INVALID_ARGUMENT',
+        message: 'API key not valid. Please pass a valid API key.',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID' }],
+      },
+    });
+    expect(parseGoogleError(body)).toEqual({ googleStatus: 'INVALID_ARGUMENT', googleReason: 'API_KEY_INVALID' });
+  });
+
+  test('never returns message text: only enum-like codes pass', () => {
+    const body = JSON.stringify({ error: { status: 'some free text', details: [{ reason: 'not a code either' }] } });
+    expect(parseGoogleError(body)).toEqual({ googleStatus: null, googleReason: null });
+  });
+
+  test.each([['not JSON', 'oops'], ['empty', ''], ['no error object', '{"x":1}'], ['null', 'null']])(
+    'a %s body gives nulls',
+    (_label, text) => {
+      expect(parseGoogleError(text)).toEqual({ googleStatus: null, googleReason: null });
+    }
+  );
+});
 
 describe('geminiPolicy.parseRetryAfter', () => {
   test('parses delta-seconds into milliseconds', () => {
@@ -91,7 +118,10 @@ describe('geminiPolicy.classifyGeminiError', () => {
     ['400 invalid request', { status: 400 }, 'client_error'],
     ['401 auth', { status: 401 }, 'auth'],
     ['403 permission', { status: 403 }, 'auth'],
-    ['404 config', { status: 404 }, 'client_error'],
+    // A 404 is a model this key can't use: still not retried on the same key, but gemini.js rotates to the next one.
+    ['404 model unavailable on this key', { status: 404 }, 'model_unavailable'],
+    ['400 API_KEY_INVALID (a bad key)', { status: 400, googleReason: 'API_KEY_INVALID' }, 'auth'],
+    ['400 INVALID_ARGUMENT (a bad request, same on every key)', { status: 400, googleStatus: 'INVALID_ARGUMENT' }, 'client_error'],
     ['INPUT_BLOCKED', { code: 'INPUT_BLOCKED' }, 'safety_blocked'],
     ['OUTPUT_BLOCKED', { code: 'OUTPUT_BLOCKED' }, 'safety_blocked'],
     ['CLIENT_ABORTED', { code: 'CLIENT_ABORTED' }, 'client_aborted'],

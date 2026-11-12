@@ -10,7 +10,8 @@ import * as slidesLib from '../lib/slides';
 
 vi.mock('../lib/slides', async (importOriginal) => {
   const actual = await importOriginal<typeof slidesLib>();
-  return { ...actual, duplicateDeck: vi.fn() };
+  // parseDeck wraps the real one so a test can count how often the page parses the deck.
+  return { ...actual, duplicateDeck: vi.fn(), parseDeck: vi.fn(actual.parseDeck) };
 });
 // Duplicate is offered only with the client flag on; the flag-off case is ResourceView.slidesFlagOff.test.tsx.
 vi.mock('../config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config')>()), SLIDES_ENABLED: true }));
@@ -111,6 +112,20 @@ describe('ResourceView — slide decks', () => {
     expect(slidesLib.duplicateDeck).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1', type: 'slides' }));
     expect(await screen.findByRole('heading', { name: 'Copy of Plants deck' })).toBeInTheDocument();
     expect(mockedResources.getResource).toHaveBeenLastCalledWith('r2');
+  });
+
+  // Review #6: parseDeck builds a new object each call, which restarts every SlideView's text auto-fit, so the page
+  // parses a loaded deck once, not on every render.
+  test('the deck is parsed once per loaded resource, not on every page re-render', async () => {
+    vi.mocked(slidesLib.duplicateDeck).mockReturnValueOnce(new Promise(() => {}));
+    const parse = vi.mocked(slidesLib.parseDeck);
+    parse.mockClear();
+    renderDeck(JSON.stringify(DECK));
+
+    await userEvent.click(await screen.findByRole('button', { name: /duplicate/i }));
+    expect(screen.getByRole('button', { name: /duplicate/i })).toBeDisabled(); // the page re-rendered
+
+    expect(parse).toHaveBeenCalledTimes(1);
   });
 
   test('a page re-render (here, Duplicate in progress) keeps the slide the teacher is on', async () => {

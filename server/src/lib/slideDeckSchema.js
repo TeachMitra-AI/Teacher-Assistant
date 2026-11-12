@@ -37,7 +37,12 @@ const MIN_SLIDES = 4;
 const MAX_SLIDES = 16;
 const MAX_SLIDE_TITLE = 120;
 const MAX_BULLETS = 6;
-const MAX_BULLET = 120;
+// Bullet length is bounded twice, like learningRepresentation/rendering/schemas.js: the prompt asks for at most
+// MAX_BULLET_REQUESTED characters, and the schema accepts up to MAX_BULLET. Browser testing (2026-11-11) saw whole
+// decks rejected for one bullet a little over 120; the client's auto-fit shows longer bullets without clipping
+// (decision A). Tightening the request never rejects output that was previously accepted.
+const MAX_BULLET_REQUESTED = 120;
+const MAX_BULLET = 160;
 const MAX_BODY = 500;
 const MAX_NOTES = 600;
 const MAX_QUESTION_PROMPT = 300;
@@ -354,6 +359,7 @@ module.exports = {
   MAX_SLIDE_TITLE,
   MAX_BULLETS,
   MAX_BULLET,
+  MAX_BULLET_REQUESTED,
   MAX_BODY,
   MAX_NOTES,
   MAX_QUESTION_PROMPT,

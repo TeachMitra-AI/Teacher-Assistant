@@ -343,7 +343,8 @@ describe('POST /api/resources/generate-slides — untrusted model output', () =>
     const res = await generate();
     expect(res.status).toBe(502);
     expect(res.body.code).toBe('INVALID_AI_RESPONSE');
-    expect(mock).toHaveBeenCalledTimes(1);
+    // Never accepted, even on the one validation retry (decision A), which costs a second call but no second unit.
+    expect(mock).toHaveBeenCalledTimes(2);
     expect(budget.consume).toHaveBeenCalledTimes(1);
   });
 
@@ -366,12 +367,40 @@ describe('POST /api/resources/generate-slides — untrusted model output', () =>
     expect(res.status).toBe(502);
   });
 
-  test('over-long bullets are a 502', async () => {
+  // Decision A: the prompt asks for 120 characters, the schema accepts up to 160.
+  test('a bullet a little over the requested 120 characters is accepted', async () => {
     const slides = rawSlides(6);
-    slides[2] = { ...slides[2], bullets: ['x'.repeat(121)] };
-    mockGeminiFetch([slidesResponse(slides)]);
+    slides[2] = { ...slides[2], bullets: ['x'.repeat(121), 'y'.repeat(160)] };
+    const { mock } = mockGeminiFetch([slidesResponse(slides)]);
+    const res = await generate();
+    expect(res.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(res.body.structured).slides[2].bullets[1]).toHaveLength(160);
+  });
+
+  test('a bullet over the accepted 160 characters is regenerated once, then a 502', async () => {
+    const slides = rawSlides(6);
+    slides[2] = { ...slides[2], bullets: ['x'.repeat(161)] };
+    const { mock } = mockGeminiFetch([slidesResponse(slides)]);
     const res = await generate();
     expect(res.status).toBe(502);
+    expect(res.body.code).toBe('INVALID_AI_RESPONSE');
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  test('a deck that fails validation is regenerated once, and the retry\'s valid deck is returned', async () => {
+    const bad = rawSlides(6);
+    bad[2] = { ...bad[2], bullets: Array(7).fill('Too many bullets') };
+    const { mock } = mockGeminiFetch([slidesResponse(bad), slidesResponse(rawSlides(6))]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    const res = await generate();
+
+    expect(res.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(2);
+    expect(budget.consume).toHaveBeenCalledTimes(1); // one unit for the whole request, retry included
+    const completed = log.mock.calls.find(([tag]) => tag === '[resources.generateSlides] completed');
+    expect(completed[1]).toMatchObject({ attempts: 2, validationRetries: 1, ok: true });
   });
 
   test('unrepairable LaTeX is regenerated, then a 502 once the retries are spent', async () => {

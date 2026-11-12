@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Trash2, Library as LibraryIcon } from 'lucide-react';
 import TopBar from '../components/TopBar';
@@ -72,6 +72,14 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
   }
 
   const isFiltering = activeType !== '' || debouncedSearch !== '';
+
+  // Each deck card's parsed deck, by resource id. Memoized on the loaded list so typing in the search box doesn't
+  // re-parse every deck and restart each thumbnail's text auto-fit (same reason as ResourceView).
+  const decks = useMemo(() => {
+    const byId = new Map<string, ReturnType<typeof parseDeck>>();
+    for (const item of items) if (item.type === 'slides') byId.set(item.id, parseDeck(item.structured));
+    return byId;
+  }, [items]);
 
   return (
     <div className="page">
@@ -164,7 +172,7 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
             {items.map((item) => {
               const Icon = resourceTypeMeta(item.type).icon;
               // A deck shows its first slide instead of a text snippet; one this build can't read falls back to the snippet.
-              const deck = item.type === 'slides' ? parseDeck(item.structured) : null;
+              const deck = decks.get(item.id) ?? null;
               return (
                 <li key={item.id} className="library-card">
                   <button className="library-card-main" onClick={() => navigate(`/library/${item.id}`)}>

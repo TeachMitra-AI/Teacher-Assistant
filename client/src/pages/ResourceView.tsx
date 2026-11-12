@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Trash2, Pencil, Copy } from 'lucide-react';
 import TopBar from '../components/TopBar';
@@ -69,7 +69,12 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
 
   const TypeIcon = resource ? resourceTypeMeta(resource.type).icon : null;
   // A deck this build can't read (malformed, or a newer version) falls back to its server-rendered Markdown below.
-  const deck = resource?.type === 'slides' ? parseDeck(resource.structured) : null;
+  // Memoized: parseDeck returns a new object every call, and SlideView's text auto-fit restarts whenever its slide
+  // object changes, so a page re-render (e.g. Duplicate in progress) would otherwise redo the fit for every slide.
+  const deck = useMemo(
+    () => (resource?.type === 'slides' ? parseDeck(resource.structured) : null),
+    [resource],
+  );
 
   return (
     <div className="page">
@@ -93,7 +98,7 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
 
         {!loading && !error && resource && (
           <article className="resource-doc">
-            <header className="resource-doc-header">
+            <header className={`resource-doc-header${deck ? ' resource-doc-header-deck' : ''}`}>
               <div className="resource-doc-heading">
                 {TypeIcon && (
                   <span className="resource-doc-type">

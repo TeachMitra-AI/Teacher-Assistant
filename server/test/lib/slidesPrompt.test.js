@@ -149,3 +149,11 @@ describe('buildSlideAssistPrompt', () => {
     expect(question.systemInstruction).toContain('Do NOT write "notes".');
   });
 });
+
+describe('requested bounds in the prompt (decision A)', () => {
+  test('both prompts still ask for at most 120 characters and 6 bullets, not the looser accepted 160', () => {
+    const gen = buildSlidesPrompt(config()).systemInstruction;
+    expect(gen).toContain('At most 6 bullets per slide and at most 120 characters per bullet');
+    expect(gen).not.toContain('160');
+  });
+});

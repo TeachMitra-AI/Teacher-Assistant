@@ -1738,33 +1738,59 @@ router.post('/resources/generate-lesson-plan', authRequired, asyncHandler(async 
  * are dropped when the client has gone. Abort listens on `res`, not `req`: on current Node an IncomingMessage emits
  * 'close' once its body is consumed, i.e. on every request, whereas the response closes before finishing only when
  * the client goes away.
+ * Budget (decisions C and D23, 2026-11-12): the unit spent before generating is given back only when the request ended
+ * without a deck or slide AND the model produced no output (`outputTokens === 0` and no response received): an upstream
+ * error, a blocked prompt, an all-keys failure. Anything the model did produce keeps the unit, so a deck that fails
+ * validation (even after its retry), a truncated answer or unreadable-pages verdict still counts: Gemini spent real tokens
+ * on it, and refunding those would leave only the per-IP limiter bounding them. A success keeps it. A teacher's Cancel
+ * is not a failure and is not refunded, so starting and cancelling can't be used to spend quota for free.
  * @param {object} fields logged with every completion line; ids, enums and counts only, never teacher or model text
+ * @param {{budget?: object, userId?: string}} [charge] the budget unit this request spent, refunded on failure
  */
-function openSlidesRequest(res, logTag, fields) {
+function openSlidesRequest(res, logTag, fields, { budget, userId } = {}) {
   const startedAt = Date.now();
   const abortController = new AbortController();
   res.on('close', () => {
     if (!res.writableFinished) abortController.abort();
   });
   const stats = {
-    attempts: 0, callsMade: 0, promptTokens: 0, outputTokens: 0, thinkingTokens: 0, diagramsRequested: 0, diagramsRendered: 0,
-  };
-  const log = (status, code) => {
-    console.log(`${logTag} completed`, {
-      ...fields, ...stats, latencyMs: Date.now() - startedAt, ok: status === 200, status, code,
-    });
+    attempts: 0,
+    validationRetries: 0,
+    modelResponses: 0,
+    callsMade: 0,
+    promptTokens: 0,
+    outputTokens: 0,
+    thinkingTokens: 0,
+    diagramsRequested: 0,
+    diagramsRendered: 0,
   };
   const { signal } = abortController;
+  let budgetRefunded = false;
+  const refundIfFailed = (status) => {
+    if (status === 200 || signal.aborted || budgetRefunded || !budget || typeof budget.refund !== 'function') return;
+    // The model produced something (tokens counted, or a response that carried no usage data): the unit stays spent.
+    if (stats.outputTokens > 0 || stats.modelResponses > 0) return;
+    budget.refund(userId);
+    budgetRefunded = true;
+  };
+  const log = (status, code, extra = {}) => {
+    console.log(`${logTag} completed`, {
+      ...fields, ...stats, latencyMs: Date.now() - startedAt, ok: status === 200, status, code, budgetRefunded, ...extra,
+    });
+  };
   return {
     signal,
     stats,
     send(status, body, code) {
+      refundIfFailed(status);
       log(status, code);
       if (signal.aborted) return undefined;
       return res.status(status).json(body);
     },
     sendError(error, messages) {
-      log(undefined, error.code || 'UPSTREAM_ERROR');
+      refundIfFailed(undefined);
+      // The upstream HTTP status (e.g. 404 for a model a key can't use), so a failure can be diagnosed from this line.
+      log(undefined, error.code || 'UPSTREAM_ERROR', { upstreamStatus: error.status });
       if (signal.aborted) return undefined;
       return sendAiError(res, error, fields.requestId, messages);
     },
@@ -1772,6 +1798,7 @@ function openSlidesRequest(res, logTag, fields) {
 }
 
 function addUsage(stats, result) {
+  stats.modelResponses += 1;
   stats.callsMade += result.metrics?.callsMade || 0;
   stats.promptTokens += result.usage?.promptTokenCount || 0;
   stats.outputTokens += result.usage?.candidatesTokenCount || 0;
@@ -1791,6 +1818,9 @@ async function runSlidesGeneration({
   gemini, prompt, language, length, meta, attachments, pages = false, requestId, signal, stats, logTag,
 }) {
   const { systemInstruction, userText, responseSchema } = prompt;
+  // Decision A (2026-11-11): one regeneration when a deck fails validation (e.g. a bullet over the accepted length,
+  // too many bullets, the wrong slide count), within the same request and budget unit. Separate from the LaTeX retries.
+  let validationRetried = false;
   for (let attempt = 1; ; attempt += 1) {
     stats.attempts = attempt;
     let result;
@@ -1859,12 +1889,19 @@ async function runSlidesGeneration({
       // Issue path and code only: Zod's messages can quote model-chosen key names ("Unrecognized key: ...").
       console.warn(`${logTag} AI response failed deck validation`, {
         requestId,
+        attempt,
+        willRetry: !validationRetried,
         slideCount: Array.isArray(built?.slides) ? built.slides.length : null,
         layoutsAllowed,
         issues: docParsed && !docParsed.success
           ? docParsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.join('.'), code: i.code }))
           : undefined,
       });
+      if (!validationRetried) {
+        validationRetried = true;
+        stats.validationRetries = 1;
+        continue;
+      }
       return slidesFailure(502, 'INVALID_AI_RESPONSE', 'The generated slides did not match the expected structure. Please try again.', requestId);
     }
     return { ok: true, deck: docParsed.data, intents };
@@ -1984,7 +2021,9 @@ router.post('/resources/generate-slides', authRequired, asyncHandler(async (req,
   }
 
   const logTag = '[resources.generateSlides]';
-  const ctx = openSlidesRequest(res, logTag, { requestId, source: meta.source, length: config.length, language });
+  const ctx = openSlidesRequest(
+    res, logTag, { requestId, source: meta.source, length: config.length, language }, { budget, userId: req.user.id }
+  );
   const prompt = buildSlidesPrompt({ ...config, topic, grade, subject, language }, { source });
   const outcome = await runSlidesGeneration({
     gemini,
@@ -2075,6 +2114,7 @@ router.post(
     if (slidesBudget && !slidesBudget.consume(req.user.id)) return res.status(429).json(SLIDES_BUDGET_BODY(requestId));
 
     const logTag = '[resources.generateSlidesFromSource]';
+    // Only the slides unit is refunded on failure (decision C names the deck budget); the attachment unit stays spent.
     const ctx = openSlidesRequest(res, logTag, {
       requestId,
       source: 'pages',
@@ -2082,7 +2122,7 @@ router.post(
       language,
       fileCount: files.length,
       totalBytes: files.reduce((sum, f) => sum + f.buffer.length, 0),
-    });
+    }, { budget: slidesBudget, userId: req.user.id });
     const mimeTypes = validation.files.map((f) => f.mimeType);
     const attachments = files.map((file, i) => ({ mimeType: mimeTypes[i], data: file.buffer.toString('base64') }));
     const outcome = await runSlidesGeneration({
@@ -2142,7 +2182,9 @@ router.post('/resources/slides/assist', authRequired, asyncHandler(async (req, r
   }
 
   const logTag = '[resources.slideAssist]';
-  const ctx = openSlidesRequest(res, logTag, { requestId, action, layout: original.layout, language });
+  const ctx = openSlidesRequest(
+    res, logTag, { requestId, action, layout: original.layout, language }, { budget, userId: req.user.id }
+  );
   const { systemInstruction, userText, responseSchema } = buildSlideAssistPrompt({ deck, slideIndex: index, action });
 
   for (let attempt = 1; ; attempt += 1) {

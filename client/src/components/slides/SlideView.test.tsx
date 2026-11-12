@@ -1,6 +1,6 @@
 // SlideView draws every layout from model/teacher text, so the point is: each layout shows its fields, answers stay hidden
 // until revealed, and text is escaped (no HTML from a slide ever becomes markup).
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import SlideView from './SlideView';
 import type { Slide } from '../../lib/slides';
@@ -59,7 +59,24 @@ describe('SlideView', () => {
         data: { steps: [{ label: 'Light', description: 'Light falls.' }, { label: 'Sugar', description: 'Sugar is made.' }] },
       },
     });
-    expect(await screen.findByText('Sugar is made.')).toBeInTheDocument();
+    // The diagram view is a lazy chunk; under a full parallel suite its import can exceed findBy's 1 s default.
+    expect(await screen.findByText('Sugar is made.', undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  // Browser testing found long slides silently cut off at the bottom; the text now shrinks to fit, down to a floor.
+  test('text that overflows the canvas shrinks step by step, but never below the 28px floor', () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('slide') ? 2000 : 0; // always too tall
+    });
+    const { container } = draw({ id: 's_09', layout: 'explain', title: 'Long', bullets: ['x'.repeat(120)] });
+    const fit = Number(container.querySelector('.slide')?.getAttribute('data-text-fit'));
+    expect(fit).toBeCloseTo(28 / 44, 3);
+    spy.mockRestore();
+  });
+
+  test('text that fits keeps its full size', () => {
+    const { container } = draw({ id: 's_10', layout: 'explain', title: 'Short', bullets: ['Sun'] });
+    expect(container.querySelector('.slide')?.getAttribute('data-text-fit')).toBe('1');
   });
 
   test('renders maths through KaTeX', () => {

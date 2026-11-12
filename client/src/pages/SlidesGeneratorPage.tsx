@@ -260,7 +260,7 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
           </fieldset>
 
           {source === 'lesson_plan' && (
-            <label className="ws-field">
+            <label className="ws-field generator-instructions">
               <span className="ws-label">Lesson plan <span className="generator-req" aria-hidden="true">*</span></span>
               {plans === null ? (
                 <span className="slides-hint">Loading your lesson plans…</span>
@@ -403,7 +403,7 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
             </div>
           </fieldset>
 
-          <label className="ws-field">
+          <label className="ws-field generator-instructions">
             <span className="ws-label">Extra instructions (optional)</span>
             <textarea
               value={instructions}

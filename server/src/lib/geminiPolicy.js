@@ -119,6 +119,16 @@ function classifyGeminiError(error) {
   if (status === 401 || status === 403) {
     return { retriable: false, reason: 'auth' };
   }
+  // Key-specific, so gemini.js tries the next key instead of failing the request. A 404 is a model this key can't
+  // use (e.g. gemini-2.5-flash "no longer available to new users" on some keys); a 400 with Google's reason
+  // API_KEY_INVALID is a bad key, cooled down like any auth failure. Every other 400 (e.g. INVALID_ARGUMENT, a bad
+  // request body) is the same on every key, so it stays a non-rotating client_error.
+  if (status === 404) {
+    return { retriable: false, reason: 'model_unavailable' };
+  }
+  if (status === 400 && error.googleReason === 'API_KEY_INVALID') {
+    return { retriable: false, reason: 'auth' };
+  }
   if (status >= 400 && status < 500) {
     return { retriable: false, reason: 'client_error' };
   }
@@ -126,4 +136,29 @@ function classifyGeminiError(error) {
   return { retriable: false, reason: 'non_retriable' };
 }
 
-module.exports = { parseRetryAfter, computeBackoffMs, classifyGeminiError, nextDailyResetAt, RETRIABLE_STATUS };
+const GOOGLE_CODE_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+/**
+ * The machine-readable codes from a Gemini error body ({ error: { status, details: [{ reason }] } }), for logging and
+ * classification. Only enum-like codes (e.g. "NOT_FOUND", "API_KEY_INVALID") are returned, never Google's message
+ * text, so nothing request-specific can reach the logs. Missing or malformed bodies give nulls.
+ * @param {string} text the raw error response body
+ * @returns {{ googleStatus: string|null, googleReason: string|null }}
+ */
+function parseGoogleError(text) {
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return { googleStatus: null, googleReason: null };
+  }
+  const error = body && typeof body === 'object' ? body.error : null;
+  const status = error && typeof error.status === 'string' && GOOGLE_CODE_RE.test(error.status) ? error.status : null;
+  const details = error && Array.isArray(error.details) ? error.details : [];
+  const reasonEntry = details.find((d) => d && typeof d.reason === 'string' && GOOGLE_CODE_RE.test(d.reason));
+  return { googleStatus: status, googleReason: reasonEntry ? reasonEntry.reason : null };
+}
+
+module.exports = {
+  parseRetryAfter, computeBackoffMs, classifyGeminiError, nextDailyResetAt, parseGoogleError, RETRIABLE_STATUS,
+};

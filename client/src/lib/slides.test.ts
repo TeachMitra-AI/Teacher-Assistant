@@ -113,4 +113,11 @@ describe('saving', () => {
     expect(defaultDeckTitle('Photosynthesis', 'Class 7')).toBe('Slides: Photosynthesis (Class 7)');
     expect(defaultDeckTitle('', '')).toBe('Slides: Untitled');
   });
+
+  test('defaultDeckTitle does not repeat a lesson plan\'s label or class (found in browser testing)', () => {
+    // The plan title becomes the topic; before the fix this gave "Slides: Lesson Plan: Photosynthesis (Class 6-8) (Class 6-8)".
+    expect(defaultDeckTitle('Lesson Plan: Photosynthesis (Class 6-8)', 'Class 6-8')).toBe('Slides: Photosynthesis (Class 6-8)');
+    expect(defaultDeckTitle('lesson plan - Fractions', 'Class 5')).toBe('Slides: Fractions (Class 5)');
+    expect(defaultDeckTitle('Lesson Plan:', '')).toBe('Slides: Untitled');
+  });
 });

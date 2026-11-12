@@ -7,7 +7,9 @@
 const { LANGUAGE_NAMES, languageDirective } = require('../prompts');
 const { describeAttachmentSet } = require('../attachments/describeAttachment');
 const { RENDERABLE_REPRESENTATION_IDS } = require('../learningRepresentation/rendering/schemas');
-const { SLIDE_QUESTION_TYPES, LAYOUT_RULES, MAX_DIAGRAMS } = require('./slideDeckSchema');
+const {
+  SLIDE_QUESTION_TYPES, LAYOUT_RULES, MAX_DIAGRAMS, MAX_BULLETS, MAX_BULLET_REQUESTED,
+} = require('./slideDeckSchema');
 
 // Layouts the model may choose. explain_diagram is never chosen by the model: it sets `diagramIntent` on an
 // "explain" slide and the server's grounded diagram pass turns that slide into explain_diagram (D8).
@@ -59,7 +61,8 @@ const DIAGRAM_GUIDE = Object.freeze({
   graph_chart: 'numbers that show a trend or a comparison',
 });
 
-const WRITING_RULES = `- Slides are projected to a whole class: short phrases, not paragraphs. At most 6 bullets per slide and at most 120 characters per bullet. "title" at most 120 characters, "body" at most 500.
+// The bullet bounds are the *requested* ones (slideDeckSchema.js accepts a little more, decision A).
+const WRITING_RULES = `- Slides are projected to a whole class: short phrases, not paragraphs. At most ${MAX_BULLETS} bullets per slide and at most ${MAX_BULLET_REQUESTED} characters per bullet. "title" at most 120 characters, "body" at most 500.
 - Use only facts appropriate to the class and subject given. Do not invent statistics, dates or quotations.
 - Leave out any field a layout does not list.
 - MATH NOTATION: write ALL mathematics in PLAIN NOTATION between $...$ delimiters — NEVER LaTeX, NEVER a backslash, NEVER Unicode symbols. The application converts your notation to properly typeset maths itself. Use exactly this notation:

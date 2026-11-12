@@ -25,6 +25,7 @@ function dayKeyFor(timestamp) {
  * @param {() => number} [options.now] injectable clock, so the tests own time
  * @returns {{
  *   consume: (userId: string) => boolean,
+ *   refund: (userId: string) => void,
  *   peek: (userId: string) => number,
  *   size: () => number,
  *   limit: number
@@ -78,6 +79,17 @@ function createBudgetCounter({ limit, now = Date.now } = {}) {
     return true;
   }
 
+  /**
+   * Give back one unit spent today, e.g. when a generation failed without producing anything (Teaching Slides,
+   * decision C). Never below zero, never into a previous day's count, and a missing user id is a no-op.
+   */
+  function refund(userId) {
+    if (!userId) return;
+    const existing = entries.get(userId);
+    if (!existing || existing.dayKey !== dayKeyFor(now()) || existing.count <= 0) return;
+    existing.count -= 1;
+  }
+
   /** Units spent today. Read-only, for tests and inspection. */
   function peek(userId) {
     const existing = entries.get(userId);
@@ -87,6 +99,7 @@ function createBudgetCounter({ limit, now = Date.now } = {}) {
 
   return {
     consume,
+    refund,
     peek,
     size: () => entries.size,
     limit,

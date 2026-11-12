@@ -134,3 +134,45 @@ describe('GeminiKeyPool', () => {
     });
   });
 });
+
+// Optional `accept` filter (gemini.js passes "keys that have this model"); without it everything behaves as before.
+describe('GeminiKeyPool — accept filter', () => {
+  const makePool = (now = () => 0) => new GeminiKeyPool(['a', 'b', 'c'], { now });
+  const notA = (k) => k !== 'a';
+
+  test('getKey(accept) never returns a rejected key, even when it is the only free one', () => {
+    const p = makePool();
+    p.reportFailure('b', { status: 429 }, { retryAfterMs: 1000 });
+    p.reportFailure('c', { status: 429 }, { retryAfterMs: 5000 });
+    // 'a' is free but rejected: the soonest-recovering accepted key wins instead of 'a'.
+    expect(p.getKey(notA)).toBe('b');
+  });
+
+  test('getKey(accept) round-robins over free accepted keys', () => {
+    const p = makePool();
+    expect([p.getKey(notA), p.getKey(notA), p.getKey(notA)]).toEqual(['b', 'c', 'b']);
+  });
+
+  test('getKey(accept) is null only when no key is accepted', () => {
+    expect(makePool().getKey(() => false)).toBeNull();
+  });
+
+  test('hasAvailableKey(accept) and nextAvailableAt(accept) ignore rejected keys', () => {
+    let t = 0;
+    const p = makePool(() => t);
+    p.reportFailure('b', { status: 429 }, { retryAfterMs: 1000 });
+    p.reportFailure('c', { status: 429 }, { retryAfterMs: 5000 });
+    expect(p.hasAvailableKey()).toBe(true); // 'a' is free
+    expect(p.hasAvailableKey(notA)).toBe(false); // but it can't serve this request
+    expect(p.nextAvailableAt()).toBe(0);
+    expect(p.nextAvailableAt(notA)).toBe(1000);
+    t = 1500;
+    expect(p.hasAvailableKey(notA)).toBe(true);
+  });
+
+  test('without a filter getKey is unchanged: all cooling down returns the soonest', () => {
+    const p = makePool();
+    for (const [k, ms] of [['a', 3000], ['b', 1000], ['c', 2000]]) p.reportFailure(k, { status: 429 }, { retryAfterMs: ms });
+    expect(p.getKey()).toBe('b');
+  });
+});

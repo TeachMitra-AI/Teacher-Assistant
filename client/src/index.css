@@ -7529,9 +7529,10 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
   padding: 90px 120px;
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  /* --slide-fit (SlideView useTextFit) shrinks text that would overflow; every size below is relative to this one. */
+  gap: calc(36px * var(--slide-fit, 1));
   font-family: 'Noto Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
-  font-size: 44px;
+  font-size: calc(44px * var(--slide-fit, 1));
   line-height: 1.35;
   overflow: hidden;
 }
@@ -7539,12 +7540,12 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 .slide-theme-dark_blue { background: #0f2747; color: #ffffff; --slide-accent: #ffd166; --slide-soft: #1b3a63; }
 .slide-theme-high_contrast { background: #000000; color: #ffffff; --slide-accent: #ffff00; --slide-soft: #222222; }
 .slide h1, .slide h2, .slide p, .slide ul, .slide ol { margin: 0; }
-.slide-heading { font-size: 68px; line-height: 1.15; font-weight: 700; color: var(--slide-accent); }
-.slide-title-layout { margin: auto 0; display: flex; flex-direction: column; gap: 40px; }
-.slide-heading-hero { font-size: 104px; }
-.slide-subtitle { font-size: 52px; opacity: 0.85; }
-.slide-text { font-size: 44px; }
-.slide-bullets { padding-left: 1.2em; display: flex; flex-direction: column; gap: 22px; }
+.slide-heading { font-size: 1.545em; line-height: 1.15; font-weight: 700; color: var(--slide-accent); }
+.slide-title-layout { margin: auto 0; display: flex; flex-direction: column; gap: 0.9em; }
+.slide-heading-hero { font-size: 2.364em; }
+.slide-subtitle { font-size: 1.182em; opacity: 0.85; }
+.slide-text { font-size: 1em; }
+.slide-bullets { padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; }
 .slide-bullets li::marker { color: var(--slide-accent); }
 .slide-example-box { background: var(--slide-soft); border-left: 12px solid var(--slide-accent); padding: 28px 36px; border-radius: 12px; }
 .slide-columns { display: flex; gap: 60px; flex: 1; min-height: 0; }
@@ -7552,12 +7553,12 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 /* The diagram views are sized for the app (rem units); zoom brings them up to canvas scale. */
 .slide-diagram { flex: 1.2; min-width: 0; background: #ffffff; color: #1f2430; border-radius: 16px; padding: 16px; overflow: hidden; zoom: 2.2; }
 .slide-diagram-loading { width: 100%; height: 100%; }
-.slide-question { display: flex; flex-direction: column; gap: 30px; }
-.slide-question-prompt { font-size: 52px; font-weight: 600; }
+.slide-question { display: flex; flex-direction: column; gap: 0.68em; }
+.slide-question-prompt { font-size: 1.182em; font-weight: 600; }
 .slide-options { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; }
 .slide-options li { display: flex; gap: 20px; align-items: baseline; }
 .slide-option-letter { font-weight: 700; color: var(--slide-accent); min-width: 1.2em; }
-.slide-answer { background: var(--slide-soft); padding: 24px 32px; border-radius: 12px; font-size: 46px; }
+.slide-answer { background: var(--slide-soft); padding: 24px 32px; border-radius: 12px; font-size: 1.045em; }
 .slide-answer-label { font-weight: 700; color: var(--slide-accent); }
 
 /* Deck viewer */
@@ -7594,6 +7595,10 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 .slides-save-row { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
 .slides-title-field { flex: 1; min-width: 220px; }
 @media (max-width: 640px) {
+  /* A deck page has Duplicate + Delete beside the title; on a phone that squeezed the title into a narrow column, so the
+     actions wrap below it (deck pages only; other resource types are unchanged). Found in browser testing at 390px. */
+  .resource-doc-header-deck { flex-wrap: wrap; }
+  .resource-doc-header-deck .resource-doc-heading { flex: 1 1 100%; }
   .deck-viewer-thumb { width: 104px; }
   .deck-viewer-reveal { margin-left: 0; }
   .slides-save-row > .btn-primary, .slides-save-row > .btn-outline { flex: 1; }

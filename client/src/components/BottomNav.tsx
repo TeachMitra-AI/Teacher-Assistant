@@ -18,7 +18,8 @@ const BASE_ITEMS: NavItem[] = [
   { to: '/classroom', label: 'Classroom', icon: GraduationCap, isActive: (p) => p.startsWith('/classroom') },
   // Teacher Attendance (docs/feature-teacher-attendance-implementation-plan.md): a teacher's own, not marking students (the item above).
   { to: '/attendance', label: 'Attendance', icon: ClipboardCheck, isActive: (p) => p.startsWith('/attendance') },
-  { to: '/generator', label: 'Generator', icon: FileQuestion, isActive: (p) => p.startsWith('/generator') },
+  // Teaching Slides (/slides/*) lives under the Generator (README D7; same rule in TopBar.tsx).
+  { to: '/generator', label: 'Generator', icon: FileQuestion, isActive: (p) => p.startsWith('/generator') || p.startsWith('/slides') },
 ];
 
 export default function BottomNav() {

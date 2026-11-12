@@ -600,3 +600,201 @@ describe('POST /api/resources/slides/assist — per-slide Simplify / Regenerate'
     expect(JSON.stringify(log.mock.calls)).not.toContain('SecretModelText');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+
+// Decisions C and D23 (2026-11-11/12): a generation that ends without a deck or slide gives its slides-budget unit back
+// ONLY when the model produced no output (outputTokens === 0, no response received): browser testing saw instant
+// upstream failures use up a teacher's 20 decks in minutes. Anything the model did produce (a deck that fails
+// validation, a truncated answer, an unreadable-pages verdict) keeps the unit, since those cost real tokens. A success
+// keeps it; a teacher's Cancel is not a failure and keeps it too.
+describe('slides budget refunds on failure with no model output (decisions C and D23)', () => {
+  const { createBudgetCounter } = require('../src/assistant/budget');
+  const upstream400 = () => ({
+    status: 400,
+    text: JSON.stringify({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Bad request text' } }),
+  });
+  const generate = (body = {}) => auth(request(app).post('/api/resources/generate-slides')
+    .send({ topic: 'Photosynthesis', length: 6, include: { diagrams: false }, ...body }));
+  const completionLines = (log, tag) => log.mock.calls.filter(([t]) => t === `${tag} completed`).map(([, f]) => f);
+
+  beforeEach(() => {
+    slidesBudget.refund = vi.fn();
+    enableSlides();
+  });
+
+  test('a real counter: a failed deck does not count against the day, so the teacher can still generate', async () => {
+    const real = createBudgetCounter({ limit: 1 });
+    app.locals.slidesBudget = real;
+    mockGeminiFetch([upstream400(), deckResponse(rawSlides())]);
+
+    const failed = await generate();
+    const ok = await generate();
+    const third = await generate();
+
+    expect(failed.status).toBe(502);
+    expect(ok.status).toBe(200);
+    expect(third.status).toBe(429); // the success kept its unit
+    expect(real.peek(fx.teacherA.id)).toBe(1);
+  });
+
+  test('upstream failure: refunded once, and the log says so with the upstream status', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    mockGeminiFetch([upstream400()]);
+
+    const res = await generate();
+
+    expect(res.status).toBe(502);
+    expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+    expect(slidesBudget.refund).toHaveBeenCalledWith(fx.teacherA.id);
+    expect(completionLines(log, '[resources.generateSlides]')[0]).toMatchObject({ budgetRefunded: true, upstreamStatus: 400, ok: false });
+  });
+
+  test('a 404 for the model is logged with its status and refunded', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    mockGeminiFetch([{ status: 404, text: JSON.stringify({ error: { code: 404, status: 'NOT_FOUND', message: 'model not found' } }) }]);
+    try {
+      const res = await generate();
+      expect(res.status).toBe(502);
+      expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+      expect(completionLines(log, '[resources.generateSlides]')[0]).toMatchObject({ upstreamStatus: 404, budgetRefunded: true });
+    } finally {
+      // The instance now skips the test key for this model for an hour (decision B); clear it for the other tests.
+      app.locals.slidesGemini.modelUnavailable.clear();
+    }
+  });
+
+  // D23: the model produced a deck, so even after its retry the unit stays spent. Both with usage metadata (real
+  // Gemini answers always carry it) and without (a response that reports no tokens must not read as "no output").
+  test.each([
+    ['with token usage', { promptTokenCount: 300, candidatesTokenCount: 900, thoughtsTokenCount: 4000 }],
+    ['without token usage', undefined],
+  ])('a deck still invalid after its one retry keeps its unit, %s', async (_label, usage) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const bad = rawSlides({ 2: { bullets: Array(7).fill('Too many') } });
+    mockGeminiFetch([geminiSuccess(JSON.stringify({ slides: bad }), 'STOP', usage)]);
+
+    const res = await generate();
+
+    expect(res.status).toBe(502);
+    expect(res.body.code).toBe('INVALID_AI_RESPONSE');
+    expect(slidesBudget.consume).toHaveBeenCalledTimes(1);
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+    expect(completionLines(log, '[resources.generateSlides]')[0]).toMatchObject({
+      budgetRefunded: false, modelResponses: 2, validationRetries: 1, ok: false,
+    });
+  });
+
+  test('a real counter: a deck that fails validation counts against the day', async () => {
+    const real = createBudgetCounter({ limit: 1 });
+    app.locals.slidesBudget = real;
+    const bad = rawSlides({ 2: { bullets: Array(7).fill('Too many') } });
+    mockGeminiFetch([geminiSuccess(JSON.stringify({ slides: bad }), 'STOP', { candidatesTokenCount: 900 })]);
+
+    expect((await generate()).status).toBe(502);
+    expect(real.peek(fx.teacherA.id)).toBe(1);
+    expect((await generate()).status).toBe(429);
+  });
+
+  test('a truncated answer (MAX_TOKENS) keeps its unit', async () => {
+    mockGeminiFetch([geminiSuccess('{"slides":[', 'MAX_TOKENS', { candidatesTokenCount: 8000 })]);
+    const res = await generate();
+    expect(res.status).toBe(502);
+    expect(res.body.code).toBe('OUTPUT_TRUNCATED');
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+  });
+
+  test('a malformed (non-JSON) answer keeps its unit', async () => {
+    mockGeminiFetch([geminiSuccess('not json', 'STOP', { candidatesTokenCount: 12 })]);
+    const res = await generate();
+    expect(res.status).toBe(502);
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+  });
+
+  test('a safety-blocked prompt (no output generated) is refunded', async () => {
+    mockGeminiFetch([{ status: 200, json: { candidates: [], promptFeedback: { blockReason: 'SAFETY' } } }]);
+    const res = await generate();
+    expect(res.status).toBe(422);
+    expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+  });
+
+  test('a successful deck keeps its unit', async () => {
+    mockGeminiFetch([deckResponse(rawSlides())]);
+    const res = await generate();
+    expect(res.status).toBe(200);
+    expect(slidesBudget.consume).toHaveBeenCalledTimes(1);
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+  });
+
+  test('a request rejected before the budget is charged refunds nothing', async () => {
+    const res = await generate({ length: 14 });
+    expect(res.status).toBe(400);
+    expect(slidesBudget.consume).not.toHaveBeenCalled();
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+  });
+
+  test('a teacher\'s Cancel is not refunded', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    let markStarted;
+    const started = new Promise((resolve) => { markStarted = resolve; });
+    vi.stubGlobal('fetch', vi.fn((_url, opts) => {
+      markStarted();
+      return new Promise((_resolve, reject) => {
+        opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    }));
+
+    const pending = generate();
+    pending.then(() => {}, () => {});
+    await started;
+    pending.abort();
+
+    await vi.waitFor(() => expect(completionLines(log, '[resources.generateSlides]')).toHaveLength(1), { timeout: 3000 });
+    expect(completionLines(log, '[resources.generateSlides]')[0]).toMatchObject({ code: 'CLIENT_ABORTED', budgetRefunded: false });
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+  });
+
+  const postPages = () => auth(request(app).post('/api/resources/generate-slides-from-source'))
+    .field('params', JSON.stringify({ topic: 'Chapter 5', length: 6 }))
+    .attach('files', JPEG_BYTES, 'page1.jpg');
+
+  test('textbook pages: an upstream failure refunds the slides unit, not the attachment unit', async () => {
+    process.env.ATTACHMENTS_ENABLED = 'true';
+    attachmentBudget.refund = vi.fn();
+    mockGeminiFetch([upstream400()]);
+
+    const res = await postPages();
+
+    expect(res.status).toBe(502);
+    expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+    expect(attachmentBudget.consume).toHaveBeenCalledTimes(1);
+    expect(attachmentBudget.refund).not.toHaveBeenCalled();
+  });
+
+  test('textbook pages: an unreadable-pages verdict is model output, so it keeps the unit', async () => {
+    process.env.ATTACHMENTS_ENABLED = 'true';
+    mockGeminiFetch([geminiSuccess(JSON.stringify({ sourceReadable: false, slides: [] }), 'STOP', { candidatesTokenCount: 20 })]);
+
+    const res = await postPages();
+
+    expect(res.status).toBe(422);
+    expect(slidesBudget.refund).not.toHaveBeenCalled();
+  });
+
+  test('slide assist: an upstream failure refunds; a malformed answer or a good one keeps the unit', async () => {
+    mockGeminiFetch([
+      upstream400(),
+      geminiSuccess('not json', 'STOP', { candidatesTokenCount: 8 }),
+      geminiSuccess(JSON.stringify({ slide: { title: 'Inputs', bullets: ['Sun'] } })),
+    ]);
+    const send = () => auth(request(app).post('/api/resources/slides/assist').send({ deck: clientDeck(), slideId: 's_02', action: 'simplify' }));
+
+    expect((await send()).status).toBe(502); // upstream error: nothing produced
+    expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+    expect((await send()).status).toBe(502); // the model answered, badly: spent
+    expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+    expect((await send()).status).toBe(200);
+    expect(slidesBudget.consume).toHaveBeenCalledTimes(3);
+    expect(slidesBudget.refund).toHaveBeenCalledTimes(1);
+  });
+});

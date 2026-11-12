@@ -106,6 +106,28 @@ function SlideBody({ slide, revealed }: { slide: Slide; revealed: boolean }) {
   }
 }
 
+// Text scale that keeps a slide's content inside the 1080px canvas. A generated slide can hold more than fits (6
+// bullets of 120 characters); without this the last lines were silently cut off (found in browser testing). Steps the
+// font down 10% at a time while the content overflows, never below 28px body text (§6.5: 28/44). Runs in canvas
+// pixels, so the transform scale doesn't affect it. jsdom has no layout (scrollHeight 0), so it never shrinks there.
+const MIN_TEXT_FIT = 28 / 44;
+
+function useTextFit(slide: Slide, revealed: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    setFit(1);
+  }, [slide, revealed]);
+  // Re-measured after every fit step (bounded: it stops at MIN_TEXT_FIT) and whenever the content changes.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.scrollHeight > SLIDE_HEIGHT + 1 && fit > MIN_TEXT_FIT) {
+      setFit((f) => Math.max(MIN_TEXT_FIT, Math.round(f * 0.9 * 1000) / 1000));
+    }
+  }, [fit, slide, revealed]);
+  return { ref, fit };
+}
+
 // Scale of the 1920-wide canvas inside its container. Before the first measurement (and in jsdom, which has no layout)
 // it falls back to a small value; the content is in the DOM either way.
 function useFitScale() {
@@ -139,6 +161,8 @@ interface SlideViewProps {
 
 export default function SlideView({ slide, theme, revealed = false, thumbnail = false, label }: SlideViewProps) {
   const { ref, scale } = useFitScale();
+  const shown = revealed && !thumbnail;
+  const { ref: slideRef, fit } = useTextFit(slide, shown);
   return (
     <div
       ref={ref}
@@ -146,11 +170,18 @@ export default function SlideView({ slide, theme, revealed = false, thumbnail = 
       {...(thumbnail ? { 'aria-hidden': true } : { role: 'region', 'aria-label': label ?? slide.title.slice(0, 80) })}
     >
       <div
+        ref={slideRef}
         className={`slide slide-theme-${theme} slide-layout-${slide.layout}`}
-        style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, transform: `scale(${scale})` }}
+        style={{
+          width: SLIDE_WIDTH,
+          height: SLIDE_HEIGHT,
+          transform: `scale(${scale})`,
+          ['--slide-fit' as string]: fit,
+        }}
         data-layout={slide.layout}
+        data-text-fit={fit}
       >
-        <SlideBody slide={slide} revealed={revealed && !thumbnail} />
+        <SlideBody slide={slide} revealed={shown} />
       </div>
     </div>
   );

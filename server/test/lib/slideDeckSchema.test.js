@@ -15,6 +15,7 @@ const {
   MAX_SLIDES,
   MAX_BULLETS,
   MAX_BULLET,
+  MAX_BULLET_REQUESTED,
   MAX_SLIDE_TITLE,
   MAX_BODY,
   MAX_NOTES,
@@ -234,5 +235,23 @@ describe('takeDiagramIntents', () => {
   test("slideDiagramText is the slide's own body and bullets, nothing else", () => {
     expect(slideDiagramText({ title: 'X', body: 'Intro', bullets: ['one', 'two'], notes: 'secret notes' }))
       .toBe('Intro\n- one\n- two');
+  });
+});
+
+// Decision A (2026-11-11): the prompt asks for MAX_BULLET_REQUESTED characters; the schema accepts up to MAX_BULLET.
+describe('bullet length: requested vs accepted bound', () => {
+  test('the accepted bound is looser than the requested one (120 asked, 160 accepted)', () => {
+    expect(MAX_BULLET_REQUESTED).toBe(120);
+    expect(MAX_BULLET).toBe(160);
+  });
+
+  test.each([121, 150, 160])('a %i-character bullet is accepted', (n) => {
+    const d = deck([explain(1, { bullets: ['x'.repeat(n)] }), ...fourSlides().slice(1)]);
+    expect(slideDeckDocumentSchema.safeParse(d).success).toBe(true);
+  });
+
+  test('a 161-character bullet is rejected', () => {
+    const d = deck([explain(1, { bullets: ['x'.repeat(161)] }), ...fourSlides().slice(1)]);
+    expect(slideDeckDocumentSchema.safeParse(d).success).toBe(false);
   });
 });

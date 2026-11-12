@@ -182,9 +182,14 @@ export function duplicateDeck(resource: LibraryResource): Promise<LibraryResourc
   return saveDeck(`Copy of ${resource.title}`, resource.structured ?? '');
 }
 
-/** Default title for a new deck, editable before saving. */
+/**
+ * Default title for a new deck, editable before saving. A deck from a lesson plan takes the plan's title as its topic
+ * (e.g. "Lesson Plan: Photosynthesis (Class 6-8)"), so a leading "Lesson Plan:" label is dropped and the class isn't
+ * added a second time.
+ */
 export function defaultDeckTitle(topic: string, grade: string): string {
-  const t = topic.trim() || 'Untitled';
-  const g = grade.trim() ? ` (${grade.trim()})` : '';
-  return `Slides: ${t}${g}`.slice(0, 200);
+  const t = topic.trim().replace(/^lesson plan\s*[:\-–—]\s*/i, '') || 'Untitled';
+  const g = grade.trim();
+  const suffix = g && !t.toLowerCase().includes(g.toLowerCase()) ? ` (${g})` : '';
+  return `Slides: ${t}${suffix}`.slice(0, 200);
 }
