@@ -90,11 +90,31 @@ describe('ResourceView — slide decks', () => {
     );
   }
 
-  test('opens the deck viewer instead of the Markdown, still with no Edit button', async () => {
+  test('opens the deck viewer instead of the Markdown', async () => {
     renderDeck(JSON.stringify(DECK));
     expect(await screen.findByRole('region', { name: 'Slide 1 of 2' })).toBeInTheDocument();
     expect(screen.queryByText('1. Markdown fallback')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
+  });
+
+  // Slice 4a (decision 2026-11-12): with the flag on, a readable deck's Edit opens the deck editor, never the Markdown
+  // workspace (the server rejects a text-only save of a deck).
+  test('Edit opens the deck editor', async () => {
+    mockedResources.getResource.mockResolvedValueOnce({
+      id: 'r1', type: 'slides', title: 'Plants deck', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '', structured: JSON.stringify(DECK), sourceQueryId: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+    render(
+      <MemoryRouter initialEntries={['/library/r1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+          <Route path="/slides/:id/edit" element={<p>Deck editor</p>} />
+          <Route path="/library/:id/edit" element={<p>Markdown workspace</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^edit$/i }));
+    expect(await screen.findByText('Deck editor')).toBeInTheDocument();
   });
 
   test('Duplicate saves a copy and opens it', async () => {
@@ -137,9 +157,10 @@ describe('ResourceView — slide decks', () => {
     expect(screen.getByRole('region', { name: 'Slide 2 of 2' })).toBeInTheDocument();
   });
 
-  test('a deck this build cannot read falls back to its Markdown, with no Duplicate', async () => {
+  test('a deck this build cannot read falls back to its Markdown, with no Duplicate or Edit', async () => {
     renderDeck('{"version":9}');
     expect(await screen.findByText('1. Markdown fallback')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
   });
 });

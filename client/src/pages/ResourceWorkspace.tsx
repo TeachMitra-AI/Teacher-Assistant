@@ -24,7 +24,7 @@ import {
   validateQuestions,
 } from '../lib/structuredQuestions';
 import QuestionListEditor from '../components/QuestionListEditor';
-import { RESOURCE_TYPES, RESOURCE_TYPE_META, resourceTypeMeta, LANGUAGES, GRADES, SUBJECTS } from '../config';
+import { RESOURCE_TYPES, RESOURCE_TYPE_META, resourceTypeMeta, LANGUAGES, GRADES, SUBJECTS, SLIDES_ENABLED } from '../config';
 import { ApiError } from '../api';
 import { useRetryCountdown } from '../hooks/useRetryCountdown';
 import { retryMessage } from '../lib/retryCountdown';
@@ -162,6 +162,12 @@ export default function ResourceWorkspace({ preferences }: { preferences: Return
     getResource(id)
       .then((r) => {
         if (cancelled) return;
+        // A slide deck is edited in the deck editor, never as Markdown (R4); with Teaching Slides off it opens read-only.
+        // The server rejects a text-only save of a deck either way.
+        if (r.type === 'slides') {
+          navigate(SLIDES_ENABLED ? `/slides/${r.id}/edit` : `/library/${r.id}`, { replace: true });
+          return;
+        }
         setResource(r);
         const f = toForm(r);
         setForm(f);
@@ -196,7 +202,7 @@ export default function ResourceWorkspace({ preferences }: { preferences: Return
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, navigate]);
 
   // Warn before a full-page unload (refresh/close/URL change) with unsaved edits.
   useEffect(() => {

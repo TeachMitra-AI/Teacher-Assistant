@@ -24,7 +24,7 @@ const DECK = {
 };
 
 describe('ResourceView — slides flag off', () => {
-  test('a saved deck still opens in the viewer, without Duplicate', async () => {
+  test('a saved deck still opens in the viewer, without Duplicate or Edit', async () => {
     vi.mocked(resourcesLib.getResource).mockResolvedValueOnce({
       id: 'r1', type: 'slides', title: 'Plants deck', grade: 'Class 7', subject: 'Science', language: 'en',
       content: '', structured: JSON.stringify(DECK), sourceQueryId: null,
@@ -40,6 +40,8 @@ describe('ResourceView — slides flag off', () => {
 
     expect(await screen.findByRole('region', { name: 'Slide 1 of 1' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument();
+    // The deck editor's route doesn't exist with the flag off (App.tsx), so Edit isn't offered either.
+    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
   });
 });

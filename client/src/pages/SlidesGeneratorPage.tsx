@@ -1,13 +1,13 @@
 // Teaching Slides generation page, /slides/new (docs/features/teaching-slides/README.md §6.3, Slice 3). One form for
-// the three sources (a topic, one of the teacher's saved lesson plans, or textbook pages), then a preview in the deck
-// viewer, a title and Save. Nothing is persisted until Save. `?from=<lessonPlanId>` opens with that plan chosen (the
-// entry point for "Make slides from this").
-// Every value here is re-validated by the server (generateSlides.js); hiding a control is UX only.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+// the three sources (a topic, one of the teacher's saved lesson plans, or textbook pages), then the deck in the slide
+// editor (Slice 4a), a title and Save. Nothing is persisted until Save. `?from=<lessonPlanId>` opens with that plan
+// chosen (the entry point for "Make slides from this").
+// Every value here is re-validated by the server (generateSlides.js, slideDeckSchema.js); hiding a control is UX only.
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { Presentation, Sparkles, Loader2, Save, Camera, FileText, X, RotateCcw, ClipboardList } from 'lucide-react';
 import TopBar from '../components/TopBar';
-import DeckViewer from '../components/slides/DeckViewer';
+import SlideEditor from '../components/slides/SlideEditor';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../auth';
 import { usePreferences } from '../hooks/usePreferences';
@@ -17,6 +17,7 @@ import {
   generateSlides, generateSlidesFromPlan, generateSlidesFromPages, parseDeck, saveDeck, defaultDeckTitle,
   type SlideDeck, type SlideInclude, type SlideLength,
 } from '../lib/slides';
+import { describeIssue, toSaveDeck, validateDeck } from '../lib/slideEditor';
 import { validateNewAttachments } from '../lib/attachmentValidation';
 import { downscaleImage } from '../lib/imageDownscale';
 import { ATTACHMENTS_ENABLED, ATTACHMENT_ACCEPT, GRADES, LANGUAGES, MAX_SOURCE_FILES, SUBJECTS } from '../config';
@@ -34,11 +35,14 @@ const SOURCES: { value: Source; label: string; hint: string }[] = [
 ];
 
 const MAX_TOPIC = 200;
+const UNSAVED_DECK_MESSAGE = 'Your edited slides are not saved. Leave without saving?';
 
 interface GeneratedDeck {
   structured: string;
   deck: SlideDeck;
   requestId: string;
+  /** The title suggested for this deck, so a title-only edit also counts as unsaved. */
+  title: string;
 }
 
 export default function SlidesGeneratorPage({ preferences }: { preferences: ReturnType<typeof usePreferences> }) {
@@ -78,11 +82,41 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
   const [error, setError] = useState('');
 
   const [result, setResult] = useState<GeneratedDeck | null>(null);
+  // The deck as the teacher has edited it (starts as the generated one).
+  const [edited, setEdited] = useState<SlideDeck | null>(null);
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
+  // Set just before navigating to the saved deck, so the unsaved-changes guard doesn't stop that navigation.
+  const leavingRef = useRef(false);
+
+  const dirty = useMemo(
+    () => Boolean(result && edited && (title !== result.title || JSON.stringify(edited) !== JSON.stringify(result.deck))),
+    [result, edited, title],
+  );
+  const issues = useMemo(() => (edited ? validateDeck(edited) : []), [edited]);
 
   // Leaving the page cancels a generation in flight; the server then stops its Gemini call.
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Edited slides exist only in this page until Save: warn before a reload/close, and ask before in-app navigation
+  // (the ResourceWorkspace pattern).
+  useEffect(() => {
+    if (!dirty) return undefined;
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => dirty && !leavingRef.current && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(UNSAVED_DECK_MESSAGE)) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
 
   useEffect(() => {
     if (source !== 'lesson_plan' || plans !== null) return undefined;
@@ -147,6 +181,7 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
       show(problem, 'error');
       return;
     }
+    if (dirty && !window.confirm('Regenerating will replace your edited slides. Continue?')) return;
 
     generatingRef.current = true;
     setGenerating(true);
@@ -179,8 +214,10 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
         setError('The slides could not be shown. Please try again.');
         return;
       }
-      setResult({ structured: response.structured, deck, requestId: response.requestId });
-      setTitle(defaultDeckTitle(deck.meta.topic, deck.meta.grade));
+      const suggestedTitle = defaultDeckTitle(deck.meta.topic, deck.meta.grade);
+      setResult({ structured: response.structured, deck, requestId: response.requestId, title: suggestedTitle });
+      setEdited(deck);
+      setTitle(suggestedTitle);
     } catch (err) {
       if (controller.signal.aborted) {
         show('Generation cancelled', 'info');
@@ -195,15 +232,20 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
   }
 
   async function handleSave() {
-    if (!result || saving) return;
+    if (!result || !edited || saving) return;
     if (!title.trim()) {
       show('Please enter a title', 'error');
       return;
     }
+    if (issues.length > 0) {
+      show(describeIssue(edited, issues[0]), 'error');
+      return;
+    }
     setSaving(true);
     try {
-      const saved = await saveDeck(title, result.structured);
+      const saved = await saveDeck(title, JSON.stringify(toSaveDeck(edited)));
       show('Saved to your library', 'success');
+      leavingRef.current = true;
       navigate(`/library/${saved.id}`);
     } catch (err) {
       show(err instanceof ApiError ? err.message : 'Could not save', 'error');
@@ -431,16 +473,21 @@ export default function SlidesGeneratorPage({ preferences }: { preferences: Retu
 
         {error && <div className="auth-error" role="alert">{error}</div>}
 
-        {result && !generating && (
-          <section className="slides-result" aria-label="Generated slides">
-            {/* Keyed by the generation, so each new deck starts at slide 1 with its answers hidden. */}
-            <DeckViewer key={result.requestId} deck={result.deck} />
+        {result && (
+          // Hidden, not unmounted, while a new deck is being made: if that generation is cancelled or fails, the editor
+          // (and the teacher's unsaved edits and undo history) is still here.
+          <section className="slides-result" aria-label="Generated slides" hidden={generating}>
+            {/* Keyed by the generation, so each new deck starts at slide 1 with a fresh undo history. */}
+            <SlideEditor key={result.requestId} initialDeck={result.deck} onChange={setEdited} />
+            {edited && issues.length > 0 && (
+              <p className="slides-hint" role="status">Fix before saving: {describeIssue(edited, issues[0])}</p>
+            )}
             <div className="slides-save-row">
               <label className="ws-field slides-title-field">
                 <span className="ws-label">Title</span>
                 <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} aria-label="Deck title" />
               </label>
-              <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
+              <button type="button" className="btn-primary" onClick={handleSave} disabled={saving || issues.length > 0}>
                 {saving ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
                 Save to Library
               </button>

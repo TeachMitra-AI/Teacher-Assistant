@@ -17,6 +17,28 @@ describe('SlideView', () => {
     expect(container.querySelector('.slide-theme-classic_cream.slide-layout-title')).not.toBeNull();
   });
 
+  // R16: a slide is drawn inside a page that has its own h1, so slide headings are h2 (title layout) and h3 (the rest).
+  test('slide headings never use h1: h2 on a title slide, h3 elsewhere', () => {
+    const { container, unmount } = draw({ id: 's_01', layout: 'title', title: 'Photosynthesis' });
+    expect(container.querySelector('h1')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Photosynthesis', level: 2 })).toBeInTheDocument();
+    unmount();
+    const layouts: Slide[] = [
+      { id: 'a', layout: 'objectives', title: 'Objectives', bullets: ['x'] },
+      { id: 'b', layout: 'explain', title: 'Explain', bullets: ['x'] },
+      { id: 'c', layout: 'worked_example', title: 'Example', body: 'x' },
+      { id: 'd', layout: 'question', title: 'Question', question: { type: 'short_answer', prompt: 'p', answer: 'a' } },
+      { id: 'e', layout: 'activity', title: 'Activity', body: 'x' },
+      { id: 'f', layout: 'summary', title: 'Summary', bullets: ['x'] },
+    ];
+    for (const slide of layouts) {
+      const view = draw(slide);
+      expect(view.container.querySelector('h1')).toBeNull();
+      expect(screen.getByRole('heading', { name: slide.title, level: 3 })).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
   test('bullet layouts list their points; a worked example numbers its steps', () => {
     draw({ id: 's_02', layout: 'explain', title: 'Inputs', body: 'Plants need three things.', bullets: ['Sunlight', 'Water'] });
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Sunlight', 'Water']);

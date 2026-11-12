@@ -47,3 +47,44 @@ describe('client/src/lib/slides.ts mirrors the server vocabularies', () => {
     expect(extractArray(source, 'SLIDE_THEMES')).toEqual(SLIDE_THEMES);
   });
 });
+
+// The slide editor (Slice 4a) checks a deck before Save with the deck schema's limits and layout rules, mirrored in
+// client/src/lib/slideEditor.ts. A drifted limit would let the teacher press Save on a deck the server rejects, or block
+// a deck it accepts.
+const CLIENT_EDITOR_PATH = path.resolve(__dirname, '../../client/src/lib/slideEditor.ts');
+const deckSchema = require('../src/lib/slideDeckSchema');
+
+const MIRRORED_LIMITS = [
+  'MIN_SLIDES', 'MAX_SLIDES', 'MAX_SLIDE_TITLE', 'MAX_BULLETS', 'MAX_BULLET', 'MAX_BODY', 'MAX_NOTES',
+  'MAX_QUESTION_PROMPT', 'MIN_OPTIONS', 'MAX_OPTIONS', 'MAX_OPTION', 'MAX_ANSWER', 'MAX_DIAGRAMS', 'MAX_DECK_JSON',
+];
+
+describe('client/src/lib/slideEditor.ts mirrors the deck schema', () => {
+  if (!fs.existsSync(CLIENT_EDITOR_PATH)) {
+    throw new Error(`[slides-drift] expected file not found: ${CLIENT_EDITOR_PATH}. If it moved, update this test — do not delete the guard.`);
+  }
+  const source = fs.readFileSync(CLIENT_EDITOR_PATH, 'utf8');
+
+  test.each(MIRRORED_LIMITS)('%s', (name) => {
+    const match = new RegExp(`export const ${name}\\s*=\\s*(\\d+);`).exec(source);
+    if (!match) throw new Error(`[slides-drift] could not find "export const ${name} = <number>;" in slideEditor.ts.`);
+    expect(typeof deckSchema[name]).toBe('number');
+    expect(Number(match[1])).toBe(deckSchema[name]);
+  });
+
+  test('SLIDE_QUESTION_TYPES', () => {
+    expect(extractArray(source, 'SLIDE_QUESTION_TYPES')).toEqual(deckSchema.SLIDE_QUESTION_TYPES);
+  });
+
+  test('LAYOUT_RULES', () => {
+    const block = /export const LAYOUT_RULES[^=]*=\s*\{([\s\S]*?)\n\};/.exec(source);
+    if (!block) throw new Error('[slides-drift] could not find "export const LAYOUT_RULES = { ... };" in slideEditor.ts.');
+    const list = (s) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    const rules = {};
+    for (const m of block[1].matchAll(/(\w+): \{ allowed: \[([^\]]*)\], required: \[([^\]]*)\](?:, oneOf: \[([^\]]*)\])? \}/g)) {
+      rules[m[1]] = { allowed: list(m[2]), required: list(m[3]), ...(m[4] !== undefined ? { oneOf: list(m[4]) } : {}) };
+    }
+    expect(Object.keys(rules)).toEqual(SLIDE_LAYOUTS);
+    expect(rules).toEqual(JSON.parse(JSON.stringify(deckSchema.LAYOUT_RULES)));
+  });
+});

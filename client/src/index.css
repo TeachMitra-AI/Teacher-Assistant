@@ -7539,7 +7539,7 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 .slide-theme-classic_cream { background: #fbf6e9; color: #2b2622; --slide-accent: #b45309; --slide-soft: #f1e6cc; }
 .slide-theme-dark_blue { background: #0f2747; color: #ffffff; --slide-accent: #ffd166; --slide-soft: #1b3a63; }
 .slide-theme-high_contrast { background: #000000; color: #ffffff; --slide-accent: #ffff00; --slide-soft: #222222; }
-.slide h1, .slide h2, .slide p, .slide ul, .slide ol { margin: 0; }
+.slide h1, .slide h2, .slide h3, .slide p, .slide ul, .slide ol { margin: 0; }
 .slide-heading { font-size: 1.545em; line-height: 1.15; font-weight: 700; color: var(--slide-accent); }
 .slide-title-layout { margin: auto 0; display: flex; flex-direction: column; gap: 0.9em; }
 .slide-heading-hero { font-size: 2.364em; }
@@ -7592,6 +7592,8 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 .slides-include-option input { width: 18px; height: 18px; }
 .slides-generate-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .slides-result { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+/* The editor stays mounted while a new deck is generated (so edits survive a cancel); `display: flex` would undo `hidden`. */
+.slides-result[hidden] { display: none; }
 .slides-save-row { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
 .slides-title-field { flex: 1; min-width: 220px; }
 @media (max-width: 640px) {
@@ -7602,4 +7604,48 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
   .deck-viewer-thumb { width: 104px; }
   .deck-viewer-reveal { margin-left: 0; }
   .slides-save-row > .btn-primary, .slides-save-row > .btn-outline { flex: 1; }
+}
+
+/* Teaching Slides editor (Slice 4a, docs/features/teaching-slides/README.md §6.4, §6.6). Three panes above 900px; a
+   top filmstrip with the panel below at 641-900px; at 640px and below no canvas: the filmstrip becomes a vertical list
+   of slide cards and the form edits the selected one. */
+.slide-editor { display: grid; grid-template-columns: 190px minmax(0, 1fr) 340px; gap: 1rem; align-items: start; outline: none; }
+.slide-editor-toolbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.slide-editor-toolbar .btn-outline { min-height: 44px; display: inline-flex; align-items: center; gap: 0.4rem; }
+.slide-editor-toolbar label { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; }
+.slide-editor-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; max-height: 75vh; overflow-y: auto; }
+.slide-editor-item { display: flex; flex-direction: column; gap: 0.3rem; }
+.slide-editor-thumb { position: relative; width: 100%; padding: 0; border: 2px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.slide-editor-thumb.active { border-color: var(--orange); }
+.slide-editor-thumb:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.slide-editor-item-title { display: none; }
+/* 2 × 2, sized to the slide: four 44px buttons in a row (188px) overflowed the 175px side strip and the 150px tablet
+   item, so Delete was clipped (desktop) or sat under the next slide's Move up (tablet). */
+.slide-editor-item-actions { display: grid; grid-template-columns: repeat(2, minmax(44px, 1fr)); gap: 0.25rem; }
+.slide-editor-item-actions .icon-btn { min-width: 44px; min-height: 44px; width: 100%; }
+.slide-editor-canvas { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.slide-editor-panel { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; }
+.slide-editor-panel textarea { resize: vertical; }
+.slide-editor-list { display: flex; flex-direction: column; gap: 0.4rem; }
+.slide-editor-list-row { display: flex; gap: 0.4rem; align-items: center; }
+.slide-editor-list-row input { flex: 1; min-width: 0; }
+.slide-editor-list-row .icon-btn { min-width: 44px; min-height: 44px; }
+.slide-editor-add { align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; gap: 0.35rem; }
+.slide-editor-issues { margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.6rem; border-radius: var(--radius-sm); background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.3); color: #b91c1c; font-size: 0.9rem; }
+.slide-editor-note { color: var(--text-muted); font-size: 0.85rem; margin: 0; }
+@media (max-width: 900px) {
+  .slide-editor { grid-template-columns: minmax(0, 1fr); }
+  .slide-editor-strip { flex-direction: row; overflow-x: auto; max-height: none; padding-bottom: 0.25rem; }
+  .slide-editor-item { width: 150px; flex: none; }
+}
+@media (max-width: 640px) {
+  .slide-editor-canvas { display: none; }
+  .slide-editor-strip { flex-direction: column; overflow-x: visible; }
+  .slide-editor-item { width: 100%; flex-direction: row; align-items: center; gap: 0.5rem; }
+  .slide-editor-thumb { width: 120px; flex: none; }
+  .slide-editor-item-title { display: block; flex: 1; min-width: 0; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A phone row has room for all four in one line beside the thumbnail. */
+  .slide-editor-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  .slide-editor-item-actions .icon-btn { width: auto; }
+  .slide-editor-toolbar label { margin-left: 0; }
 }

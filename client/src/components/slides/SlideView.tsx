@@ -16,7 +16,9 @@ const SLIDE_HEIGHT = 1080;
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
-function Rich({ text, as: Tag = 'span', className }: { text: string; as?: 'span' | 'p' | 'h1' | 'h2' | 'li'; className?: string }) {
+// Slide headings are h2 (title layout) and h3 (every other layout), never h1: a slide is drawn inside a page that already
+// has its own h1 (R16). Styling is by class, so the level doesn't change the look.
+function Rich({ text, as: Tag = 'span', className }: { text: string; as?: 'span' | 'p' | 'h2' | 'h3' | 'li'; className?: string }) {
   return <Tag className={className} dangerouslySetInnerHTML={{ __html: formatInlineMath(text) }} />;
 }
 
@@ -35,14 +37,14 @@ function SlideBody({ slide, revealed }: { slide: Slide; revealed: boolean }) {
     case 'title':
       return (
         <div className="slide-title-layout">
-          <Rich as="h1" className="slide-heading slide-heading-hero" text={slide.title} />
+          <Rich as="h2" className="slide-heading slide-heading-hero" text={slide.title} />
           {slide.body && <Rich as="p" className="slide-subtitle" text={slide.body} />}
         </div>
       );
     case 'explain_diagram':
       return (
         <>
-          <Rich as="h2" className="slide-heading" text={slide.title} />
+          <Rich as="h3" className="slide-heading" text={slide.title} />
           <div className="slide-columns">
             <div className="slide-column-text">
               {slide.body && <Rich as="p" className="slide-text" text={slide.body} />}
@@ -61,7 +63,7 @@ function SlideBody({ slide, revealed }: { slide: Slide; revealed: boolean }) {
     case 'worked_example':
       return (
         <>
-          <Rich as="h2" className="slide-heading" text={slide.title} />
+          <Rich as="h3" className="slide-heading" text={slide.title} />
           {slide.body && <Rich as="p" className="slide-text slide-example-box" text={slide.body} />}
           <Bullets items={slide.bullets} ordered />
         </>
@@ -70,7 +72,7 @@ function SlideBody({ slide, revealed }: { slide: Slide; revealed: boolean }) {
       const q = slide.question;
       return (
         <>
-          <Rich as="h2" className="slide-heading" text={slide.title} />
+          <Rich as="h3" className="slide-heading" text={slide.title} />
           {q && (
             <div className="slide-question">
               <Rich as="p" className="slide-text slide-question-prompt" text={q.prompt} />
@@ -98,7 +100,7 @@ function SlideBody({ slide, revealed }: { slide: Slide; revealed: boolean }) {
     default:
       return (
         <>
-          <Rich as="h2" className="slide-heading" text={slide.title} />
+          <Rich as="h3" className="slide-heading" text={slide.title} />
           {slide.body && <Rich as="p" className="slide-text" text={slide.body} />}
           <Bullets items={slide.bullets} />
         </>

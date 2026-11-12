@@ -114,8 +114,17 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 </p>
               </div>
               <div className="resource-doc-actions">
-                {/* A slide deck is edited through its slides, which the Markdown workspace can't do (the server
-                    rejects a text-only save of a deck); the deck editor arrives with Teaching Slides' editor. */}
+                {/* A slide deck is edited through its slides in the deck editor (the Markdown workspace can't, and the
+                    server rejects a text-only save of a deck). Hidden with the feature off, like Duplicate. */}
+                {deck && SLIDES_ENABLED && (
+                  <button
+                    type="button"
+                    className="btn-primary resource-doc-edit"
+                    onClick={() => navigate(`/slides/${resource.id}/edit`)}
+                  >
+                    <Pencil size={15} aria-hidden="true" /> Edit
+                  </button>
+                )}
                 {resource.type !== 'slides' && (
                   <button
                     type="button"
