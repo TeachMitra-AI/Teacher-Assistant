@@ -44,4 +44,22 @@ describe('ResourceView — slides flag off', () => {
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
   });
+
+  // Slice 4b: "Make slides from this" opens /slides/new, which doesn't exist with the flag off.
+  test('a lesson plan has no "Make slides from this"', async () => {
+    vi.mocked(resourcesLib.getResource).mockResolvedValueOnce({
+      id: 'p1', type: 'lesson_plan', title: 'Plants plan', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '# Plants', structured: null, sourceQueryId: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+    render(
+      <MemoryRouter initialEntries={['/library/p1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('heading', { name: 'Plants plan' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /make slides/i })).not.toBeInTheDocument();
+  });
 });

@@ -4,16 +4,24 @@
 // the title and Save and hears about every change through onChange.
 // No HTML is rendered here: inputs hold plain values, and slide text reaches the DOM only through SlideView.
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import SlideView from './SlideView';
+import SlideAssistDialog, { type AssistStatus } from './SlideAssistDialog';
 import ConfirmDialog from '../ConfirmDialog';
-import { SLIDE_THEMES, type Slide, type SlideDeck, type SlideTheme } from '../../lib/slides';
+import { ApiError } from '../../api';
+import { SLIDE_THEMES, assistSlide, type Slide, type SlideAssistAction, type SlideDeck, type SlideTheme } from '../../lib/slides';
 import {
   LAYOUT_LABELS, LAYOUT_RULES, MAX_ANSWER, MAX_BODY, MAX_BULLET, MAX_BULLETS, MAX_NOTES, MAX_OPTION, MAX_OPTIONS,
   MAX_QUESTION_PROMPT, MAX_SLIDE_TITLE, MIN_OPTIONS, QUESTION_TYPE_LABELS, SLIDE_QUESTION_TYPES, THEME_LABELS,
-  canDuplicate, canRemove, initEditor, layoutsFor, slideEditorReducer, validateDeck,
+  canDuplicate, canRemove, initEditor, layoutsFor, slideEditorReducer, toSaveDeck, validateDeck,
   type EditorAction,
 } from '../../lib/slideEditor';
+
+interface AssistState {
+  action: SlideAssistAction;
+  slideId: string;
+  status: AssistStatus;
+}
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -33,9 +41,49 @@ export default function SlideEditor({ initialDeck, onChange }: SlideEditorProps)
   const index = Math.max(0, deck.slides.findIndex((s) => s.id === state.selectedId));
   const slide = deck.slides[index];
   const total = deck.slides.length;
-  const issues = validateDeck(deck).filter((i) => i.slideId === slide.id);
+  const deckIssues = validateDeck(deck);
+  const issues = deckIssues.filter((i) => i.slideId === slide.id);
 
   useEffect(() => { onChange(deck); }, [deck, onChange]);
+
+  // Per-slide AI assist. The dialog opens at once and is modal, so the slide can't change while the request runs and
+  // Apply can replace it whole. The server validates the deck again (and spends one budget unit, D18); the client check
+  // that disables the buttons while the deck has problems is UX only.
+  const [assist, setAssist] = useState<AssistState | null>(null);
+  const assistAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => assistAbortRef.current?.abort(), []);
+
+  async function startAssist(action: SlideAssistAction) {
+    if (deckIssues.length > 0 || assistAbortRef.current) return;
+    const slideId = slide.id;
+    const controller = new AbortController();
+    assistAbortRef.current = controller;
+    setAssist({ action, slideId, status: { kind: 'working' } });
+    let status: AssistStatus;
+    try {
+      status = { kind: 'preview', slide: await assistSlide(toSaveDeck(deck), slideId, action, controller.signal) };
+    } catch (err) {
+      status = { kind: 'error', message: err instanceof ApiError ? err.message : 'Could not revise the slide. Please try again.' };
+    }
+    // A reply that arrives after Cancel (or after a newer request) is dropped.
+    if (assistAbortRef.current !== controller || controller.signal.aborted) return;
+    assistAbortRef.current = null;
+    setAssist({ action, slideId, status });
+  }
+
+  function closeAssist() {
+    assistAbortRef.current?.abort();
+    assistAbortRef.current = null;
+    setAssist(null);
+  }
+
+  function applyAssist(revised: Slide) {
+    if (assist) dispatch({ type: 'replaceSlide', id: assist.slideId, slide: revised });
+    closeAssist();
+  }
+
+  const assistSlideNow = assist ? deck.slides.find((s) => s.id === assist.slideId) : undefined;
+  const assistNumber = assist ? deck.slides.findIndex((s) => s.id === assist.slideId) + 1 : 0;
 
   // A confirmed delete removes the button that opened the dialog, so the dialog can't hand focus back to it. Put focus
   // on the now-selected slide instead, so keyboard users keep their place (and Ctrl+Z still reaches the editor).
@@ -123,7 +171,27 @@ export default function SlideEditor({ initialDeck, onChange }: SlideEditorProps)
         <SlideView slide={slide} theme={deck.theme} revealed label={`Slide ${index + 1} of ${total}`} />
       </div>
 
-      <SlideFields key={slide.id} slide={slide} number={index + 1} dispatch={dispatch} issues={issues.map((i) => i.message)} />
+      <SlideFields
+        key={slide.id}
+        slide={slide}
+        number={index + 1}
+        dispatch={dispatch}
+        issues={issues.map((i) => i.message)}
+        assistBlocked={deckIssues.length > 0}
+        onAssist={(action) => void startAssist(action)}
+      />
+
+      {assist && assistSlideNow && (
+        <SlideAssistDialog
+          action={assist.action}
+          number={assistNumber}
+          current={assistSlideNow}
+          theme={deck.theme}
+          status={assist.status}
+          onApply={applyAssist}
+          onCancel={closeAssist}
+        />
+      )}
 
       <ConfirmDialog
         open={deleteIndex >= 0}
@@ -149,9 +217,12 @@ interface SlideFieldsProps {
   number: number;
   dispatch: (action: EditorAction) => void;
   issues: string[];
+  /** The deck has problems; the server would reject it, so assist waits until they're fixed. */
+  assistBlocked: boolean;
+  onAssist: (action: SlideAssistAction) => void;
 }
 
-function SlideFields({ slide, number, dispatch, issues }: SlideFieldsProps) {
+function SlideFields({ slide, number, dispatch, issues, assistBlocked, onAssist }: SlideFieldsProps) {
   const allowed = LAYOUT_RULES[slide.layout].allowed;
   const id = slide.id;
   const bullets = slide.bullets ?? [];
@@ -240,6 +311,21 @@ function SlideFields({ slide, number, dispatch, issues }: SlideFieldsProps) {
         <textarea rows={3} value={slide.notes ?? ''} maxLength={MAX_NOTES} aria-label="Speaker notes"
           onChange={(e) => dispatch({ type: 'setText', id, field: 'notes', value: e.target.value })} />
       </label>
+
+      <div className="slide-assist-group" role="group" aria-label={`AI help for slide ${number}`}>
+        <span className="ws-label">AI help</span>
+        <div className="slide-assist-buttons">
+          <button type="button" className="btn-outline" disabled={assistBlocked} onClick={() => onAssist('simplify')}>
+            <Wand2 size={15} aria-hidden="true" /> Simplify
+          </button>
+          <button type="button" className="btn-outline" disabled={assistBlocked} onClick={() => onAssist('regenerate')}>
+            <Sparkles size={15} aria-hidden="true" /> Regenerate
+          </button>
+        </div>
+        <p className="slide-editor-note">
+          {assistBlocked ? 'Fix the problems in your slides first.' : 'Each uses 1 of your daily slide generations, even if you cancel.'}
+        </p>
+      </div>
 
       {issues.length > 0 && (
         <ul className="slide-editor-issues" aria-label={`Problems on slide ${number}`}>

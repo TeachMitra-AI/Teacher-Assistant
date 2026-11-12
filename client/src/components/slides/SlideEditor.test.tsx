@@ -1,10 +1,27 @@
 // Slide editor component: edits reach the canvas and the parent, filmstrip actions, Delete asks first, Undo, and
 // teacher-typed markup is never turned into HTML (all slide text goes through SlideView's escaping).
-import { describe, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SlideEditor from './SlideEditor';
-import type { SlideDeck } from '../../lib/slides';
+import { ApiError } from '../../api';
+import * as slidesLib from '../../lib/slides';
+import type { Slide, SlideDeck } from '../../lib/slides';
+
+vi.mock('../../lib/slides', async (importOriginal) => ({
+  ...(await importOriginal<typeof slidesLib>()),
+  assistSlide: vi.fn(),
+}));
+const assistSlide = vi.mocked(slidesLib.assistSlide);
+beforeEach(() => assistSlide.mockReset());
+
+// A reply the test resolves (or rejects) when it chooses, so the dialog's "working" state can be observed.
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
 
 const DECK: SlideDeck = {
   version: 1,
@@ -20,9 +37,9 @@ const DECK: SlideDeck = {
   ],
 };
 
-function setup() {
+function setup(deck: SlideDeck = DECK) {
   const onChange = vi.fn();
-  render(<SlideEditor initialDeck={DECK} onChange={onChange} />);
+  render(<SlideEditor initialDeck={deck} onChange={onChange} />);
   const last = () => onChange.mock.calls[onChange.mock.calls.length - 1][0] as SlideDeck;
   const canvas = () => screen.getByRole('region', { name: /^Slide \d+ of \d+$/ });
   return { onChange, last, canvas };
@@ -122,5 +139,142 @@ describe('SlideEditor', () => {
     expect(canvas().querySelector('img')).toBeNull();
     expect(document.querySelector('.slide-editor img')).toBeNull();
     expect(canvas()).toHaveTextContent('<img src=x onerror="alert(1)">Hi');
+  });
+});
+
+// Slice 4b: per-slide AI assist with a preview the teacher Applies or Cancels. The API is mocked; the route's own
+// validation, budget and limiter are covered by the server tests.
+describe('SlideEditor — AI assist', () => {
+  const REVISED: Slide = { id: 's_01', layout: 'title', title: 'How plants make food' };
+  const dialog = () => screen.getByRole('dialog', { name: /slide 1$/ });
+
+  test('Simplify opens the dialog at once, sends the trimmed deck, and shows current vs suggested', async () => {
+    const reply = deferred<Slide>();
+    assistSlide.mockReturnValueOnce(reply.promise);
+    setup();
+    // A Cancel after the request was sent still spends the unit (the server refunds only failures, not a Cancel).
+    expect(screen.getByText('Each uses 1 of your daily slide generations, even if you cancel.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+
+    const status = within(dialog()).getByRole('status');
+    expect(status).toHaveTextContent('Simplifying slide 1…');
+    const [sentDeck, slideId, action, signal] = assistSlide.mock.calls[0];
+    expect(sentDeck).toEqual(DECK);
+    expect([slideId, action]).toEqual(['s_01', 'simplify']);
+    expect(signal).toBeInstanceOf(AbortSignal);
+
+    await act(async () => reply.resolve(REVISED));
+    // Review nit #1: the same live region now says the suggestion is ready, and focus is not moved onto Apply.
+    expect(within(dialog()).getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(/^Suggestion ready\.$/);
+    expect(document.activeElement).not.toBe(within(dialog()).getByRole('button', { name: 'Apply' }));
+    expect(within(dialog()).getByRole('region', { name: 'Current slide 1' })).toHaveTextContent('Plants');
+    expect(within(dialog()).getByRole('region', { name: 'Suggested slide 1' })).toHaveTextContent('How plants make food');
+    expect(within(dialog()).getByText(/Not saved until you Save/)).toBeInTheDocument();
+    expect(within(dialog()).queryByText(/The diagram stays as it was/)).not.toBeInTheDocument();
+  });
+
+  test('Apply replaces the slide in one undo step; Undo brings the old one back', async () => {
+    assistSlide.mockResolvedValueOnce(REVISED);
+    const { last, canvas } = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Regenerate' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Apply' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(last().slides[0]).toEqual(REVISED);
+    expect(within(canvas()).getByRole('heading', { name: 'How plants make food' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(last()).toEqual(DECK);
+  });
+
+  test('Cancel while working aborts the request, and a late reply is ignored', async () => {
+    const reply = deferred<Slide>();
+    assistSlide.mockReturnValueOnce(reply.promise);
+    const { last } = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+    expect(assistSlide.mock.calls[0][3]?.aborted).toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => reply.resolve(REVISED));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(last()).toEqual(DECK);
+  });
+
+  // Review nit #3: leaving the page while a request runs stops it.
+  test('unmounting the editor during a request aborts it', async () => {
+    assistSlide.mockReturnValueOnce(new Promise(() => {}));
+    const { unmount } = render(<SlideEditor initialDeck={DECK} onChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    expect(assistSlide.mock.calls[0][3]?.aborted).toBe(false);
+    unmount();
+    expect(assistSlide.mock.calls[0][3]?.aborted).toBe(true);
+  });
+
+  test('Cancel on the preview (or Escape) changes nothing', async () => {
+    assistSlide.mockResolvedValue(REVISED);
+    const { last } = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(last()).toEqual(DECK);
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    await screen.findByRole('region', { name: 'Suggested slide 1' });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(last()).toEqual(DECK);
+  });
+
+  test('a server error (e.g. the daily budget) is shown as worded, with nothing to apply', async () => {
+    assistSlide.mockRejectedValueOnce(new ApiError("You have used up today's slide deck budget.", 429, { code: 'BUDGET_EXHAUSTED' }));
+    setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent("You have used up today's slide deck budget.");
+    expect(within(dialog()).queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('assist waits while the deck has problems: buttons disabled and no request', async () => {
+    setup();
+    await userEvent.clear(screen.getByLabelText('Slide title'));
+    expect(screen.getByRole('button', { name: 'Simplify' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled();
+    expect(screen.getByText('Fix the problems in your slides first.')).toBeInTheDocument();
+    expect(assistSlide).not.toHaveBeenCalled();
+  });
+
+  test('R9: a diagram slide warns that its diagram is kept as it was', async () => {
+    const diagramSlide: Slide = {
+      id: 's_02', layout: 'explain_diagram', title: 'Steps', bullets: ['Light first'],
+      diagram: { type: 'process_diagram', data: { steps: [{ label: 'Light', description: 'Light falls.' }, { label: 'Sugar', description: 'Sugar is made.' }] } } as Slide['diagram'],
+    };
+    const deck = { ...DECK, slides: DECK.slides.map((s) => (s.id === 's_02' ? diagramSlide : s)) };
+    assistSlide.mockResolvedValueOnce({ ...diagramSlide, bullets: ['Sunlight comes first'] });
+    setup(deck);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit slide 2: Steps' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Regenerate' }));
+    expect(await screen.findByText('The diagram stays as it was. Check it still matches the new text.')).toBeInTheDocument();
+  });
+
+  test('Ctrl+Z inside the dialog does not undo behind it', async () => {
+    assistSlide.mockResolvedValueOnce(REVISED);
+    const { last } = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Move slide 1 down' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit slide 2: Plants' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    const apply = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Apply' });
+    fireEvent.keyDown(apply, { key: 'z', ctrlKey: true });
+    expect(last().slides[0].id).toBe('s_02');
+  });
+
+  test('markup in a suggested slide is shown as text, never as HTML', async () => {
+    const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+    assistSlide.mockResolvedValueOnce({ ...REVISED, title: payload, body: payload });
+    setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Simplify' }));
+    const suggested = await screen.findByRole('region', { name: 'Suggested slide 1' });
+    expect(dialog().querySelector('img')).toBeNull();
+    expect(dialog().querySelector('script')).toBeNull();
+    expect(suggested).toHaveTextContent('<img src=x onerror="alert(1)">');
   });
 });

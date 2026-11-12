@@ -91,6 +91,8 @@ export type EditorAction =
   | { type: 'move'; id: string; delta: -1 | 1 }
   | { type: 'duplicate'; id: string }
   | { type: 'remove'; id: string }
+  /** An applied AI assist suggestion: the whole slide at once, one undo step. The slide keeps its id. */
+  | { type: 'replaceSlide'; id: string; slide: Slide }
   | { type: 'undo' }
   | { type: 'redo' };
 
@@ -184,6 +186,9 @@ export function slideEditorReducer(state: EditorState, action: EditorAction): Ed
   switch (action.type) {
     case 'select':
       return deck.slides.some((s) => s.id === action.id) ? { ...state, selectedId: action.id, editKey: null } : state;
+
+    case 'replaceSlide':
+      return edit(action.id, () => ({ ...action.slide, id: action.id }));
 
     case 'setText':
       return edit(action.id, (s) => ({ ...s, [action.field]: action.value }), `${action.id}:${action.field}`);

@@ -7649,3 +7649,21 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
   .slide-editor-item-actions .icon-btn { width: auto; }
   .slide-editor-toolbar label { margin-left: 0; }
 }
+
+/* Per-slide AI assist (Slice 4b): the panel's "AI help" group and the preview dialog (built on .ai-preview*). Current
+   and suggested slides side by side above 640px, stacked below. */
+.slide-assist-group { display: flex; flex-direction: column; gap: 0.4rem; }
+.slide-assist-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.slide-assist-buttons .btn-outline { min-height: 44px; display: inline-flex; align-items: center; gap: 0.4rem; }
+.slide-assist { max-width: 960px; overflow-y: auto; }
+.slide-assist:focus { outline: none; }
+.slide-assist-status { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; color: var(--text-muted); }
+.slide-assist-warning { color: var(--orange); }
+.slide-assist-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.slide-assist-side { margin: 0; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.slide-assist .ai-preview-actions .btn-text, .slide-assist .ai-preview-actions .btn-primary { min-height: 44px; }
+@media (max-width: 640px) {
+  .slide-assist-overlay { padding: 0.75rem; }
+  .slide-assist { padding: 1rem; }
+  .slide-assist-compare { grid-template-columns: minmax(0, 1fr); }
+}

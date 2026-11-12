@@ -2,7 +2,7 @@
 // wrappers. The server is the authority for everything here: it validates every request (generateSlides.js), every
 // generated deck and every saved deck (slideDeckSchema.js). parseDeck() is only a defensive reader so a malformed or
 // newer deck falls back to the Markdown view instead of crashing a page.
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { createResource } from './resources';
 import type { LearningRepresentationData, LearningRepresentationType, LibraryResource } from '../types';
 
@@ -165,6 +165,34 @@ export function generateSlidesFromPages(
   for (const file of files) formData.append('files', file);
   formData.append('params', JSON.stringify(input));
   return api<GenerateSlidesResult>('/resources/generate-slides-from-source', { method: 'POST', body: formData, signal });
+}
+
+// ---- Per-slide AI assist (a preview the teacher Applies; nothing is persisted) ----
+
+export type SlideAssistAction = 'simplify' | 'regenerate';
+
+/**
+ * POST /resources/slides/assist: a revised version of one slide of `deck` (the editor's current, possibly unsaved deck,
+ * sent as an object). Each call spends one unit of the slides daily budget (D18). The server keeps the slide's id,
+ * layout and diagram; the reply is still model output, so it is checked here before the editor may apply it.
+ */
+export async function assistSlide(
+  deck: SlideDeck,
+  slideId: string,
+  action: SlideAssistAction,
+  signal?: AbortSignal,
+): Promise<Slide> {
+  const current = deck.slides.find((s) => s.id === slideId);
+  const reply = await api<{ slide?: unknown }>('/resources/slides/assist', {
+    method: 'POST',
+    body: { deck, slideId, action },
+    signal,
+  });
+  const slide = isObject(reply) ? reply.slide : undefined;
+  const usable = current && isObject(slide) && slide.id === slideId && slide.layout === current.layout
+    && parseDeck(JSON.stringify({ ...deck, slides: deck.slides.map((s) => (s.id === slideId ? slide : s)) })) !== null;
+  if (!usable) throw new ApiError('The suggested slide could not be used. Please try again.', 502, { code: 'INVALID_AI_RESPONSE' });
+  return slide as unknown as Slide;
 }
 
 // ---- Saving ----

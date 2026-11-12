@@ -3,7 +3,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ResourceView from './ResourceView';
 import * as resourcesLib from '../lib/resources';
 import * as slidesLib from '../lib/slides';
@@ -54,6 +54,34 @@ describe('ResourceView — resource types', () => {
   test('other resources keep their Edit button', async () => {
     renderView('lesson_plan');
     expect(await screen.findByRole('button', { name: /edit/i })).toBeInTheDocument();
+  });
+
+  // Slice 4b: a saved lesson plan offers "Make slides from this", which opens the generation page with it chosen.
+  test('a lesson plan offers "Make slides from this", opening /slides/new with that plan', async () => {
+    function SlidesNew() {
+      return <p>Slides page {useLocation().search}</p>;
+    }
+    mockedResources.getResource.mockResolvedValueOnce({
+      id: 'plan-1', type: 'lesson_plan', title: 'Plants plan', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '# Plants', structured: null, sourceQueryId: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+    render(
+      <MemoryRouter initialEntries={['/library/plan-1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+          <Route path="/slides/new" element={<SlidesNew />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Make slides from this' }));
+    expect(await screen.findByText('Slides page ?from=plan-1')).toBeInTheDocument();
+  });
+
+  test.each(['activity', 'assessment', 'slides'])('a %s resource has no "Make slides from this"', async (type) => {
+    renderView(type);
+    expect(await screen.findByText('Sunlight')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /make slides/i })).not.toBeInTheDocument();
   });
 
   test('an unknown type renders with the General Resource label instead of crashing', async () => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import * as apiModule from '../api';
 import {
   parseDeck, generateSlides, generateSlidesFromPlan, generateSlidesFromPages, saveDeck, duplicateDeck, defaultDeckTitle,
-  DEFAULT_SLIDE_INCLUDE,
+  assistSlide, DEFAULT_SLIDE_INCLUDE, type SlideDeck,
 } from './slides';
 import { listResources, MAX_LIST_LIMIT } from './resources';
 
@@ -78,6 +78,41 @@ describe('generation requests', () => {
     const form = opts?.body as FormData;
     expect(form.getAll('files')).toHaveLength(2);
     expect(JSON.parse(form.get('params') as string)).toEqual({ ...common, topic: 'Chapter 1' });
+  });
+});
+
+// The assist reply is model output (re-shaped by the server); only a slide that keeps the asked-for id and layout and
+// still reads as a deck may reach the editor.
+describe('assistSlide', () => {
+  const d = deck() as unknown as SlideDeck;
+  const good = { id: 's_02', layout: 'question', title: 'Quick check', question: { type: 'true_false', prompt: 'Light is needed.', answer: 'True' } };
+
+  test('POSTs the deck as an object with the slide id and action, with the abort signal, and returns the slide', async () => {
+    api.mockResolvedValueOnce({ slide: good, requestId: 'r' } as never);
+    const controller = new AbortController();
+    await expect(assistSlide(d, 's_02', 'simplify', controller.signal)).resolves.toEqual(good);
+    expect(api).toHaveBeenCalledWith('/resources/slides/assist', {
+      method: 'POST',
+      body: { deck: d, slideId: 's_02', action: 'simplify' },
+      signal: controller.signal,
+    });
+    expect(typeof (api.mock.calls[0][1] as { body: { deck: unknown } }).body.deck).toBe('object');
+  });
+
+  test.each([
+    ['no slide', {}],
+    ['a slide that is not an object', { slide: 'text' }],
+    ['another slide id', { slide: { ...good, id: 's_01' } }],
+    ['another layout', { slide: { ...good, layout: 'explain' } }],
+    ['a slide the deck reader rejects', { slide: { ...good, title: 42 } }],
+  ])('rejects a reply with %s, so nothing can be applied', async (_label, reply) => {
+    api.mockResolvedValueOnce(reply as never);
+    await expect(assistSlide(d, 's_02', 'regenerate')).rejects.toMatchObject({ code: 'INVALID_AI_RESPONSE' });
+  });
+
+  test('a server error is passed through as worded', async () => {
+    api.mockRejectedValueOnce(new apiModule.ApiError("You have used up today's slide deck budget.", 429, { code: 'BUDGET_EXHAUSTED' }));
+    await expect(assistSlide(d, 's_02', 'simplify')).rejects.toThrow("You have used up today's slide deck budget.");
   });
 });
 

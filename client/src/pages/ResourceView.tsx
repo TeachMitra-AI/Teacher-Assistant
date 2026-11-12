@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Pencil, Copy } from 'lucide-react';
+import { ArrowLeft, Trash2, Pencil, Copy, Presentation } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import DeckViewer from '../components/slides/DeckViewer';
 import { useToast } from '../components/Toast';
@@ -132,6 +132,17 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                     onClick={() => navigate(`/library/${resource.id}/edit`)}
                   >
                     <Pencil size={15} aria-hidden="true" /> Edit
+                  </button>
+                )}
+                {/* Slides from a saved lesson plan (§5.3): the generation page preselects this plan. Hidden with the
+                    feature off; the server checks the plan is the teacher's own and really a lesson plan. */}
+                {resource.type === 'lesson_plan' && SLIDES_ENABLED && (
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    onClick={() => navigate(`/slides/new?from=${encodeURIComponent(resource.id)}`)}
+                  >
+                    <Presentation size={15} aria-hidden="true" /> Make slides from this
                   </button>
                 )}
                 {/* Creating a deck is server-gated by SLIDES_ENABLED, so with the feature off Duplicate would only 503.

@@ -113,6 +113,25 @@ describe('slideEditorReducer — editing', () => {
   });
 });
 
+describe('slideEditorReducer — replaceSlide (an applied AI assist suggestion, Slice 4b)', () => {
+  const revised: Slide = { id: 'other', layout: 'explain', title: 'What plants need', bullets: ['Light'] };
+
+  test('replaces the slide by id, keeps its id and the selection, and is one undo step', () => {
+    let s = run(initEditor(makeDeck()), { type: 'select', id: 's_02' }, { type: 'replaceSlide', id: 's_02', slide: revised });
+    expect(slide(s, 's_02')).toEqual({ ...revised, id: 's_02' });
+    expect(s.present.slides.some((x) => x.id === 'other')).toBe(false);
+    expect(s.selectedId).toBe('s_02');
+    expect(s.past).toHaveLength(1);
+    s = run(s, { type: 'undo' });
+    expect(s.present).toEqual(makeDeck());
+  });
+
+  test('an unknown id changes nothing', () => {
+    const start = initEditor(makeDeck());
+    expect(run(start, { type: 'replaceSlide', id: 'missing', slide: revised })).toBe(start);
+  });
+});
+
 describe('slideEditorReducer — undo and redo', () => {
   test('undo and redo walk the history in order; a new edit clears redo', () => {
     let s = run(initEditor(makeDeck()), { type: 'setTheme', theme: 'dark_blue' }, { type: 'move', id: 's_01', delta: 1 });
