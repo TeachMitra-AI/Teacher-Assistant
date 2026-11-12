@@ -1028,6 +1028,15 @@ app.use((err, req, res, _next) => {
     return res.status(400).json({ error: 'The request body was not valid JSON.' });
   }
 
+  // A body over the JSON limit (16kb, or 64kb for /api/resources) is also the client's: body-parser raises a 413 with
+  // type 'entity.too.large', which used to become a bare 500 "Something went wrong" (B9: a large Hindi slide deck).
+  // Logged by shape only (sizes, never content), like the branch above.
+  if (err && err.type === 'entity.too.large') {
+    console.warn('Request body too large:', { method: req.method, path: req.path, limit: err.limit, length: err.length });
+    if (res.headersSent) return;
+    return res.status(413).json({ error: 'This is too large to send. Please shorten it and try again.', code: 'PAYLOAD_TOO_LARGE' });
+  }
+
   console.error('Unhandled request error:', {
     method: req.method,
     path: req.path,

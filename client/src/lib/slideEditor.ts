@@ -19,6 +19,8 @@ export const MAX_OPTION = 120;
 export const MAX_ANSWER = 300;
 export const MAX_DIAGRAMS = 2;
 export const MAX_DECK_JSON = 50000;
+/** The same deck in UTF-8 bytes (B9): the server's request limit counts bytes, and Devanagari is 3 bytes a character. */
+export const MAX_DECK_BYTES = 60000;
 export const SLIDE_QUESTION_TYPES = ['mcq', 'true_false', 'short_answer'] as const;
 
 type LayoutField = 'bullets' | 'body' | 'question' | 'reveal' | 'diagram';
@@ -402,7 +404,12 @@ export function validateDeck(deck: SlideDeck): DeckIssue[] {
     if (rules.oneOf && rules.oneOf.every((f) => s[f] === undefined)) add(s.id, 'Add some text or at least one point.');
   });
 
-  if (issues.length === 0 && JSON.stringify(saved).length > MAX_DECK_JSON) add(null, 'The deck is too large to save.');
+  if (issues.length === 0) {
+    const json = JSON.stringify(saved);
+    if (json.length > MAX_DECK_JSON || new TextEncoder().encode(json).length > MAX_DECK_BYTES) {
+      add(null, 'The deck is too large to save.');
+    }
+  }
   return issues;
 }
 

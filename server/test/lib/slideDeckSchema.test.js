@@ -12,6 +12,7 @@ const {
   LAYOUT_RULES,
   SLIDE_LAYOUTS,
   MAX_DECK_JSON,
+  MAX_DECK_BYTES,
   MAX_SLIDES,
   MAX_BULLETS,
   MAX_BULLET,
@@ -107,18 +108,47 @@ describe('slideDeckDocumentSchema', () => {
     expect(ok(deck([diagram(1), diagram(2), diagram(3), explain(4)]))).toBe(false);
   });
 
-  test('a maximal 16-slide Hindi deck stays within the stored size', () => {
-    const hi = 'प्रकाश संश्लेषण '.repeat(20);
-    const slides = Array.from({ length: MAX_SLIDES }, (_, i) => ({
-      id: `s_${String(i + 1).padStart(2, '0')}`,
-      layout: 'explain',
-      title: hi.slice(0, MAX_SLIDE_TITLE),
-      bullets: Array(MAX_BULLETS).fill(hi.slice(0, MAX_BULLET)),
-      body: hi.repeat(2).slice(0, MAX_BODY),
-      notes: hi.repeat(3).slice(0, MAX_NOTES),
+  // B9 (decision 2026-11-13): the stored size is also capped in UTF-8 bytes, because the /api/resources body limit counts
+  // bytes and Devanagari is 3 bytes a character. Every field full of Hindi text fits about 9 slides.
+  const hi = 'प्रकाश संश्लेषण '.repeat(20);
+  const fullHindiDeck = (count) => deck(Array.from({ length: count }, (_, i) => ({
+    id: `s_${String(i + 1).padStart(2, '0')}`,
+    layout: 'explain',
+    title: hi.slice(0, MAX_SLIDE_TITLE),
+    bullets: Array(MAX_BULLETS).fill(hi.slice(0, MAX_BULLET)),
+    body: hi.repeat(2).slice(0, MAX_BODY),
+    notes: hi.repeat(3).slice(0, MAX_NOTES),
+  })), { meta: { ...META, language: 'hi' } });
+
+  test('a full 16-slide Hindi deck is under the character cap but over the byte cap, so it is rejected', () => {
+    const d = fullHindiDeck(MAX_SLIDES);
+    const json = JSON.stringify(d);
+    expect(json.length).toBeLessThanOrEqual(MAX_DECK_JSON);
+    expect(Buffer.byteLength(json, 'utf8')).toBeGreaterThan(MAX_DECK_BYTES);
+    const result = slideDeckDocumentSchema.safeParse(d);
+    expect(result.success).toBe(false);
+    expect(result.error.issues.map((i) => i.message)).toEqual(['The deck is too large.']);
+  });
+
+  test('a full 8-slide Hindi deck fits both caps and is accepted', () => {
+    const d = fullHindiDeck(8);
+    expect(Buffer.byteLength(JSON.stringify(d), 'utf8')).toBeLessThanOrEqual(MAX_DECK_BYTES);
+    expect(ok(d)).toBe(true);
+  });
+
+  test('an English deck is still bounded by the character cap as before', () => {
+    const en = 'Photosynthesis makes food. '.repeat(30);
+    const full = Array.from({ length: MAX_SLIDES }, (_, i) => explain(i, {
+      title: en.slice(0, MAX_SLIDE_TITLE),
+      bullets: Array(MAX_BULLETS).fill(en.slice(0, MAX_BULLET)),
+      body: en.slice(0, MAX_BODY),
+      notes: en.slice(0, MAX_NOTES),
     }));
-    const d = deck(slides, { meta: { ...META, language: 'hi' } });
-    expect(JSON.stringify(d).length).toBeLessThanOrEqual(MAX_DECK_JSON);
+    const d = deck(full);
+    const json = JSON.stringify(d);
+    // ASCII: one byte a character, so the byte cap never binds before the character cap.
+    expect(Buffer.byteLength(json, 'utf8')).toBe(json.length);
+    expect(json.length).toBeLessThanOrEqual(MAX_DECK_JSON);
     expect(ok(d)).toBe(true);
   });
 

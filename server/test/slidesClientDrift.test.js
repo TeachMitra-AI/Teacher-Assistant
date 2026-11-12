@@ -57,6 +57,7 @@ const deckSchema = require('../src/lib/slideDeckSchema');
 const MIRRORED_LIMITS = [
   'MIN_SLIDES', 'MAX_SLIDES', 'MAX_SLIDE_TITLE', 'MAX_BULLETS', 'MAX_BULLET', 'MAX_BODY', 'MAX_NOTES',
   'MAX_QUESTION_PROMPT', 'MIN_OPTIONS', 'MAX_OPTIONS', 'MAX_OPTION', 'MAX_ANSWER', 'MAX_DIAGRAMS', 'MAX_DECK_JSON',
+  'MAX_DECK_BYTES',
 ];
 
 describe('client/src/lib/slideEditor.ts mirrors the deck schema', () => {

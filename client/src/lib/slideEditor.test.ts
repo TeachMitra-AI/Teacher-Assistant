@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Slide, SlideDeck } from './slides';
 import {
-  MAX_BULLETS, MAX_DECK_JSON, MAX_SLIDES, MIN_SLIDES, LAYOUT_RULES,
+  MAX_BULLETS, MAX_DECK_BYTES, MAX_DECK_JSON, MAX_SLIDES, MIN_SLIDES, LAYOUT_RULES,
   canDuplicate, canRemove, changeLayout, describeIssue, initEditor, layoutsFor, newSlideId, slideEditorReducer,
   toSaveDeck, validateDeck, type EditorAction, type EditorState,
 } from './slideEditor';
@@ -283,6 +283,25 @@ describe('toSaveDeck and validateDeck', () => {
     })));
     expect(JSON.stringify(huge).length).toBeGreaterThan(MAX_DECK_JSON);
     expect(validateDeck(huge).map((i) => i.message)).toContain('The deck is too large to save.');
+  });
+
+  // B9: the server's request limit counts bytes, and Devanagari is 3 bytes a character.
+  test('a Hindi deck under the character cap but over the byte cap is too large; a smaller one is fine', () => {
+    const hi = 'प्रकाश संश्लेषण '.repeat(40);
+    const full = (count: number) => makeDeck(Array.from({ length: count }, (_, i) => ({
+      id: `s_${i}`, layout: 'explain' as const, title: hi.slice(0, 120),
+      bullets: Array(6).fill(hi.slice(0, 160)), body: hi.slice(0, 500), notes: hi.slice(0, 600),
+    })));
+    const bytes = (d: SlideDeck) => new TextEncoder().encode(JSON.stringify(toSaveDeck(d))).length;
+
+    const big = full(16);
+    expect(JSON.stringify(toSaveDeck(big)).length).toBeLessThanOrEqual(MAX_DECK_JSON);
+    expect(bytes(big)).toBeGreaterThan(MAX_DECK_BYTES);
+    expect(validateDeck(big).map((i) => i.message)).toEqual(['The deck is too large to save.']);
+
+    const fits = full(8);
+    expect(bytes(fits)).toBeLessThanOrEqual(MAX_DECK_BYTES);
+    expect(validateDeck(fits)).toEqual([]);
   });
 
   test('newSlideId never collides', () => {

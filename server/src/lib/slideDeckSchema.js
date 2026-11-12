@@ -56,6 +56,10 @@ const MAX_SOURCE_RESOURCE_ID = 60;
 // Equal to MAX_STRUCTURED in routes/resources.js (not imported: that module requires this one). A generated deck is
 // checked against it so the client can always save what it was given.
 const MAX_DECK_JSON = 50000;
+// The same deck in UTF-8 bytes (B9). MAX_DECK_JSON counts characters, but the /api/resources body limit (index.js, 64kb)
+// counts bytes, and Devanagari is 3 bytes a character: a full Hindi deck passed the character cap and then failed to
+// save. 60000 keeps a saved deck, its escaping inside `structured` and the title under 64kb (like classroom-artifacts).
+const MAX_DECK_BYTES = 60000;
 
 const SLIDE_ID_RE = /^[a-z0-9_-]{1,24}$/;
 
@@ -174,7 +178,8 @@ const slideDeckDocumentSchema = z
     if (deck.slides.filter((s) => s.diagram !== undefined).length > MAX_DIAGRAMS) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['slides'], message: `A deck can have at most ${MAX_DIAGRAMS} diagrams.` });
     }
-    if (JSON.stringify(deck).length > MAX_DECK_JSON) {
+    const json = JSON.stringify(deck);
+    if (json.length > MAX_DECK_JSON || Buffer.byteLength(json, 'utf8') > MAX_DECK_BYTES) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [], message: 'The deck is too large.' });
     }
   });
@@ -369,4 +374,5 @@ module.exports = {
   MAX_ANSWER,
   MAX_DIAGRAMS,
   MAX_DECK_JSON,
+  MAX_DECK_BYTES,
 };
