@@ -124,6 +124,24 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
     if (aiCooldownUntil != null && aiCooldownReady) setAiCooldownUntil(null);
   }, [aiCooldownUntil, aiCooldownReady]);
 
+  // Sent attachments keep an in-memory object URL so they can be reopened full-size (submitTurnWithAttachments). Whatever
+  // leaves `turns` (New chat, a reopened chat, reopening the intro, clear history) is revoked here, and the rest on unmount,
+  // so no path that drops turns has to remember to do it. Nothing is persisted: after a refresh the URLs are simply gone.
+  const sentPreviewUrlsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const current = new Set<string>();
+    for (const t of turns) for (const a of t.attachments ?? []) if (a.previewUrl) current.add(a.previewUrl);
+    for (const url of sentPreviewUrlsRef.current) if (!current.has(url)) URL.revokeObjectURL(url);
+    sentPreviewUrlsRef.current = current;
+  }, [turns]);
+  useEffect(() => {
+    const urls = sentPreviewUrlsRef;
+    return () => {
+      for (const url of urls.current) URL.revokeObjectURL(url);
+      urls.current = new Set();
+    };
+  }, []);
+
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   // Lifted from Sidebar so ChatSearchOverlay shows the same pin/rename state; two hook instances would keep disagreeing overrides.
@@ -325,7 +343,13 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
     closeIntro();
     markIntroSeen();
     const id = newTurnId();
-    const meta: AttachmentMeta[] = selected.map((a) => ({ name: a.file.name, kind: a.kind }));
+    // The composer's own URLs were revoked by attachments.clear() in handleSubmit, so this turn gets fresh ones (a handle to the
+    // same bytes, not a copy). A file with no composer preview (HEIC/HEIF) gets none. Released by the effect on `turns` below.
+    const meta: AttachmentMeta[] = selected.map((a) => ({
+      name: a.file.name,
+      kind: a.kind,
+      ...(a.previewUrl ? { previewUrl: URL.createObjectURL(a.file) } : {}),
+    }));
     // No `context` is sent (the attachment endpoint has no grade/subject fields); EMPTY_CONTEXT only satisfies Turn's type.
     setTurns((ts) => [
       ...ts,

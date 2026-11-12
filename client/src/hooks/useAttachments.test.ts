@@ -39,4 +39,18 @@ describe('useAttachments — HEIC/HEIF previews', () => {
     });
     expect(result.current.attachments.map((a) => a.previewUrl)).toEqual(['blob:preview', 'blob:preview']);
   });
+
+  it('accepts pasted screenshots (image.png) and rejects a sixth file with the existing limit message', () => {
+    const { result } = renderHook(() => useAttachments());
+    act(() => {
+      result.current.add(Array.from({ length: 5 }, () => makeFile('image.png', 'image/png')));
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.attachments).toHaveLength(5);
+    act(() => {
+      result.current.add([makeFile('image.png', 'image/png')]);
+    });
+    expect(result.current.attachments).toHaveLength(5);
+    expect(result.current.error).toMatch(/Only up to 5 files/);
+  });
 });
