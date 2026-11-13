@@ -107,7 +107,8 @@ describe('POST /api/coach/attachment — happy path: single file (backward compa
     expect(res.body.success).toBe(true);
     expect(res.body.text).toContain('Question 5 is solved');
     expect(res.body.language).toBe('en');
-    expect(res.body.queryId).toBeNull();
+    // The turn is now saved to history (routes/attachments.js), so the response carries its real id, not null.
+    expect(res.body.queryId).toEqual(expect.any(String));
     expect(typeof res.body.requestId).toBe('string');
   });
 

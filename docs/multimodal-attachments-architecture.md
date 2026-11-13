@@ -47,6 +47,13 @@ process memory for the duration of one request; the buffer is base64-encoded int
 filesystem is ephemeral and the project stays on SQLite until Postgres is set up, so "never persist
 it" is both the simplest and the correct answer here.
 
+What **is** saved, after a successful answer, is the chat turn: one `Query` row with the question, the
+answer, the thread's `conversationId`, and the file **names and kinds only** (`context.attachments`, never
+bytes). It is best-effort: a failed save is logged without any content and the answer is still returned.
+`GET /api/queries` returns the names as `attachments`, so after a refresh the chat comes back with its
+file names as plain chips; the files themselves and their previews are gone (they lived only in the
+browser session).
+
 ```
 CLIENT                                          SERVER
 Composer + attachment tray (flag-gated)
@@ -69,7 +76,7 @@ POST /api/coach (unchanged)              POST /api/coach/attachment
                                                — ALL files in ONE call, same contents block
                                             7. sanitizeOutput (existing, inside gemini.js)
                                             8. respond — SAME envelope shape as /api/coach, ONE answer
-                                            (buffers discarded, nothing persisted)
+                                            (buffers discarded; only the question, answer and file names are saved)
 ```
 
 ## 3. Relationship to the AI Action Router
@@ -211,7 +218,7 @@ Mirrors the AI Action Router's proven flag discipline exactly:
 There is no way to ask a follow-up question about an already-submitted attachment without re-attaching
 the file. This is a conscious scope cut, not an oversight: Coach is stateless per turn by design (the
 client resends context on every call), and nothing about this feature persists a file or its extracted
-content anywhere a later turn could reference it. Concretely in the client:
+content (only the file names are saved, for history) anywhere a later turn could reference it. Concretely in the client:
 
 - `MessageBubble` suppresses the canned follow-up chips ("Make it simpler," "Create a worksheet")
   for any turn carrying an attachment, since resubmitting those through plain-text `/coach` would ask

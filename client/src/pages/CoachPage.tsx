@@ -317,12 +317,15 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
   // attachment-bearing message is Coach Q&A, not a navigation/prefill action.
   // All files go in one request (repeated 'files' entries) so the backend sends the whole set to Gemini together.
   async function runTurnWithAttachments(id: string, queryText: string, lang: string, files: File[]) {
+    // Same thread id the text turns send, so this turn is saved into (and later restored with) its chat thread.
+    const conversationId = conversationIdRef.current;
     const controller = new AbortController();
     abortControllerRef.current = controller;
     try {
       const formData = new FormData();
       formData.append('query', queryText);
       formData.append('language', lang);
+      if (conversationId) formData.append('conversationId', conversationId);
       for (const file of files) formData.append('files', file);
       const res = await api<CoachResponse>('/coach/attachment', { method: 'POST', body: formData, signal: controller.signal });
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'done', response: res, rating: null } : t)));
@@ -343,6 +346,7 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
     closeIntro();
     markIntroSeen();
     const id = newTurnId();
+    if (!conversationIdRef.current) conversationIdRef.current = crypto.randomUUID();
     // The composer's own URLs were revoked by attachments.clear() in handleSubmit, so this turn gets fresh ones (a handle to the
     // same bytes, not a copy). A file with no composer preview (HEIC/HEIF) gets none. Released by the effect on `turns` below.
     const meta: AttachmentMeta[] = selected.map((a) => ({
@@ -511,6 +515,9 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
       context: { ...EMPTY_CONTEXT, ...t.context },
       status: 'done' as const,
       rating: t.rating,
+      // A turn that had files shows their names again as plain chips: only the names are saved, so no previewUrl and
+      // nothing to open (AttachmentTray makes a chip clickable only when it has one).
+      ...(t.attachments && t.attachments.length > 0 ? { attachments: t.attachments.map((a) => ({ name: a.name, kind: a.kind })) } : {}),
       // Reopening a chat mustn't spend model calls: the plan is restored so the cards reappear, but `restored` keeps them idle until Generate is pressed.
       restored: true,
       response: {
