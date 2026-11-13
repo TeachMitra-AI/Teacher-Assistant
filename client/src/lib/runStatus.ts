@@ -6,14 +6,6 @@
 const STILL_WORKING_MS = 10_000;
 const TAKING_LONGER_MS = 25_000;
 
-/** `0:07`, `1:03` — minutes only appear once there are any. */
-export function formatElapsed(elapsedMs: number): string {
-  const total = Math.max(0, Math.floor(elapsedMs / 1000));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
-
 // Which i18n key to show while waiting (see i18n.ts for the copy, per language). The first key is the
 // one the app has always shown by default, so a fast answer looks unchanged.
 export function waitingMessage(elapsedMs: number): string {
