@@ -66,22 +66,28 @@ router.get('/queries', authRequired, asyncHandler(async (req, res) => {
     },
   });
 
-  const queries = rows.map((q) => ({
-    id: q.id,
-    query: q.queryText,
-    language: q.language,
-    context: q.context ? safeParse(q.context) : {},
-    text: q.responseText,
-    responseTime: q.responseTimeMs || 0,
-    createdAt: q.createdAt,
-    rating: q.feedback[0]?.rating || null,
-    title: q.title,
-    pinned: q.pinned,
-    conversationId: q.conversationId,
-    // Classroom Mode's plan for this turn, omitted for an ordinary question. Spread rather than set to null so a history
-    // payload for a teacher who never uses the mode is unchanged.
-    ...(q.classroomPlan ? { classroom: safeParse(q.classroomPlan) } : {}),
-  }));
+  const queries = rows.map((q) => {
+    // A turn with attachments keeps their names and kinds under context.attachments (routes/attachments.js). Lifted to its
+    // own field so `context` stays the grade/subject object the client expects; rows without it come out exactly as before.
+    const { context, attachments } = splitAttachments(q.context ? safeParse(q.context) : {});
+    return {
+      id: q.id,
+      query: q.queryText,
+      language: q.language,
+      context,
+      ...(attachments ? { attachments } : {}),
+      text: q.responseText,
+      responseTime: q.responseTimeMs || 0,
+      createdAt: q.createdAt,
+      rating: q.feedback[0]?.rating || null,
+      title: q.title,
+      pinned: q.pinned,
+      conversationId: q.conversationId,
+      // Classroom Mode's plan for this turn, omitted for an ordinary question. Spread rather than set to null so a history
+      // payload for a teacher who never uses the mode is unchanged.
+      ...(q.classroomPlan ? { classroom: safeParse(q.classroomPlan) } : {}),
+    };
+  });
 
   res.json({ queries });
 }));
@@ -233,6 +239,21 @@ function safeParse(json) {
   } catch {
     return {};
   }
+}
+
+// Pulls a well-formed `attachments` list out of a row's parsed context: an array of at most 5 { name, kind } with a string
+// name and kind image|pdf. Anything else is dropped rather than trusted, since the column is a free-form JSON string.
+const MAX_ATTACHMENTS = 5;
+function splitAttachments(parsed) {
+  if (!parsed || typeof parsed !== 'object' || !('attachments' in parsed)) return { context: parsed };
+  const { attachments, ...context } = parsed;
+  const valid = Array.isArray(attachments)
+    ? attachments
+        .filter((a) => a && typeof a.name === 'string' && (a.kind === 'image' || a.kind === 'pdf'))
+        .slice(0, MAX_ATTACHMENTS)
+        .map((a) => ({ name: a.name, kind: a.kind }))
+    : [];
+  return { context, attachments: valid.length > 0 ? valid : undefined };
 }
 
 module.exports = router;

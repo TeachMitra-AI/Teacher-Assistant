@@ -72,10 +72,11 @@ If the TEACHER'S QUESTION states which language they want the answer written in 
  *   query: string,
  *   language?: string,
  *   correlationId?: string,
+ *   signal?: AbortSignal,
  * }} params
  * @returns {Promise<{ text: string, metrics: object }>}
  */
-async function describeAttachment({ gemini, attachments, query, language = 'en', correlationId }) {
+async function describeAttachment({ gemini, attachments, query, language = 'en', correlationId, signal }) {
   const mimeTypes = attachments.map((a) => a.mimeType);
   const { systemInstruction, userText } = buildAttachmentPrompt({ mimeTypes, query, language });
   const geminiAttachments = attachments.map((a) => ({ mimeType: a.mimeType, data: a.buffer.toString('base64') }));
@@ -83,7 +84,7 @@ async function describeAttachment({ gemini, attachments, query, language = 'en',
   return gemini.generateContent(
     { systemInstruction, userText, language, attachments: geminiAttachments },
     // The only generateContent caller that may use the attachment fallback model (if one is configured).
-    { correlationId, allowFallback: true }
+    { correlationId, allowFallback: true, signal }
   );
 }
 

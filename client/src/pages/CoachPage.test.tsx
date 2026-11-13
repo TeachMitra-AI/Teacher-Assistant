@@ -34,6 +34,7 @@ vi.mock('../components/MessageList', () => ({
           type="button"
           key={turn.id}
           data-urls={((turn as { attachments?: { previewUrl?: string }[] }).attachments ?? []).map((a) => a.previewUrl).join(',')}
+          data-names={((turn as { attachments?: { name: string }[] }).attachments ?? []).map((a) => a.name).join(',')}
           onClick={() => onRetry(turn)}
         >
           Retry {turn.query}
@@ -472,5 +473,61 @@ describe('CoachPage sent attachment previews', () => {
     await sendWithImages(user, 'Look at these');
     await user.click(screen.getByRole('button', { name: 'Leave chat' }));
     expect(revoked).toEqual(['blob:u0', 'blob:u1', 'blob:u2', 'blob:u3']);
+  });
+});
+
+describe('CoachPage attachment turns are part of the chat thread', () => {
+  const ATTACH_ROW = {
+    ...HISTORY_ROW, id: 'q7', query: 'Explain the sheet', conversationId: 'thread-7',
+    attachments: [{ name: 'sheet.pdf', kind: 'pdf' }, { name: 'photo.jpg', kind: 'image' }],
+  };
+  const attachCalls = () => mockedApi.mock.calls.filter(([path]) => path === '/coach/attachment');
+
+  beforeEach(() => {
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' || path === '/coach/attachment'
+        ? { success: true, text: 'An answer.', queryId: 'q9' }
+        : { queries: [ATTACH_ROW] }
+    ) as never);
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:x'), configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true, writable: true });
+  });
+
+  test('an attachment question sends a thread id, and a text question after it keeps the same one', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: 'Attach images' }));
+    await user.type(screen.getByLabelText('Question'), 'Look at these');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(attachCalls()).toHaveLength(1));
+    const sentId = (attachCalls()[0][1] as { body: FormData }).body.get('conversationId');
+    expect(sentId).toEqual(expect.any(String));
+
+    const followUp = await ask(user, 'And a follow-up');
+    expect(followUp.conversationId).toBe(sentId);
+  });
+
+  test('a reopened chat shows the saved file names again, with nothing to preview', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Explain the sheet' }));
+
+    const turn = await screen.findByRole('button', { name: 'Retry Explain the sheet' });
+    expect(turn).toHaveAttribute('data-names', 'sheet.pdf,photo.jpg');
+    expect(turn).toHaveAttribute('data-urls', ',');
+  });
+
+  test('a reopened text-only chat has no attachments', async () => {
+    const user = userEvent.setup();
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' ? { success: true, text: 'An answer.', queryId: 'q9' } : { queries: [HISTORY_ROW] }
+    ) as never);
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Saved question' }));
+
+    expect(await screen.findByRole('button', { name: 'Retry Saved question' })).toHaveAttribute('data-names', '');
   });
 });
