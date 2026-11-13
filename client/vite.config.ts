@@ -25,6 +25,8 @@ export default defineConfig({
       workbox: {
         // Cache the app shell; never cache API POSTs.
         navigateFallback: 'index.html',
+        // Workbox's default globs plus KaTeX's woff2 fonts, so maths in an offline Teaching Slides deck keeps its font (Slice 5b).
+        globPatterns: ['**/*.{js,wasm,css,html,woff2}'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),

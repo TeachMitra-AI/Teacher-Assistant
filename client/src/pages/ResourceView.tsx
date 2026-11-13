@@ -1,15 +1,18 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Pencil, Copy, Presentation, Play } from 'lucide-react';
+import { ArrowLeft, Trash2, Pencil, Copy, Presentation, Play, Printer } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import DeckViewer from '../components/slides/DeckViewer';
+import DeckPrintView from '../components/slides/DeckPrintView';
 import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatResponse } from '../lib/format';
 import { getResource, deleteResource } from '../lib/resources';
 import { duplicateDeck, parseDeck } from '../lib/slides';
+import { getDeckCopy, removeDeckCopy, saveDeckCopy } from '../lib/slidesOfflineCache';
 import { resourceTypeMeta, SLIDES_ENABLED } from '../config';
 import { ApiError } from '../api';
+import { useAuth } from '../auth';
 import type { LibraryResource } from '../types';
 
 // Teaching Slides presenter (Slice 5a): loaded only when a teacher presents, so the viewer's chunk doesn't carry it.
@@ -23,24 +26,49 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { show } = useToast();
+  const userId = useAuth().user?.id;
 
   const [resource, setResource] = useState<LibraryResource | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Slice 5b: true when the network failed and the deck shown is this device's offline copy (§8.6).
+  const [offline, setOffline] = useState(false);
+  // Slice 5b: Save as PDF. Each request remounts the print sheet (a new key), which prints once. Reset on every load, so
+  // moving to another resource on this mounted page (e.g. Duplicate) drops the sheet and the hint.
+  const [printReq, setPrintReq] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     if (!id) return;
     setLoading(true);
     setError('');
+    setOffline(false);
+    setPrintReq(0);
     getResource(id)
       .then((r) => { if (!cancelled) setResource(r); })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError && err.status === 404 ? 'This resource no longer exists.' : 'Could not load this resource.');
+      .catch(async (err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 404) {
+          // Missing or not this teacher's: drop any offline copy and never fall back to it.
+          if (userId) void removeDeckCopy(userId, id);
+          setError('This resource no longer exists.');
+          return;
+        }
+        // Only a network failure (status 0) opens the offline copy; a server answer (401, 403, 500…) never does.
+        if (err instanceof ApiError && err.status === 0 && userId && SLIDES_ENABLED) {
+          const copy = await getDeckCopy(userId, id);
+          if (cancelled) return;
+          if (copy && copy.id === id && copy.type === 'slides') {
+            setResource(copy);
+            setOffline(true);
+            return;
+          }
+        }
+        setError('Could not load this resource.');
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, userId]);
 
   async function handleDelete() {
     if (!resource) return;
@@ -48,6 +76,7 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
     if (!confirmed) return;
     try {
       await deleteResource(resource.id);
+      if (userId) void removeDeckCopy(userId, resource.id);
       show('Resource deleted', 'success');
       navigate('/library');
     } catch (err) {
@@ -79,6 +108,13 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
     () => (resource?.type === 'slides' ? parseDeck(resource.structured) : null),
     [resource],
   );
+
+  // Slice 5b: keep an offline copy of every deck this build can draw, so it still opens and presents if the network drops
+  // mid-lesson. Written from the loaded server copy only (never re-saving the offline copy itself). Off with the feature's
+  // kill switch, like Present.
+  useEffect(() => {
+    if (SLIDES_ENABLED && deck && resource && userId && !offline) void saveDeckCopy(userId, resource);
+  }, [deck, resource, userId, offline]);
 
   return (
     <div className="page">
@@ -123,6 +159,13 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 {deck && SLIDES_ENABLED && (
                   <button type="button" className="btn-primary resource-doc-edit" onClick={() => setPresenting(true)}>
                     <Play size={15} aria-hidden="true" /> Present
+                  </button>
+                )}
+                {/* Save as PDF (Slice 5b, D24): the browser's print dialog on a landscape, print-safe view of the deck.
+                    No request; hidden with the feature off like Present. */}
+                {deck && SLIDES_ENABLED && (
+                  <button type="button" className="btn-outline" onClick={() => setPrintReq((n) => n + 1)}>
+                    <Printer size={15} aria-hidden="true" /> Save as PDF
                   </button>
                 )}
                 {/* A slide deck is edited through its slides in the deck editor (the Markdown workspace can't, and the
@@ -174,6 +217,21 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 </button>
               </div>
             </header>
+
+            {offline && (
+              <p className="resource-offline-note" role="status">
+                You’re offline. Showing the copy saved on this device.
+              </p>
+            )}
+
+            {deck && SLIDES_ENABLED && printReq > 0 && (
+              <>
+                <p className="resource-print-hint" role="status">
+                  Choose “Save as PDF” in the print dialog, then share the file in WhatsApp.
+                </p>
+                <DeckPrintView key={printReq} deck={deck} title={resource.title} />
+              </>
+            )}
 
             {deck && presenting && (
               <Suspense fallback={null}>

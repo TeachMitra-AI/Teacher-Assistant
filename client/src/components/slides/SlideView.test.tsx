@@ -101,6 +101,16 @@ describe('SlideView', () => {
     expect(container.querySelector('.slide')?.getAttribute('data-text-fit')).toBe('1');
   });
 
+  // S5b-2: print lays the canvas out with `zoom: var(--slide-scale)`, so the scale must reach CSS, while the screen keeps
+  // its transform unchanged.
+  test('exposes its scale as --slide-scale and keeps the on-screen transform', () => {
+    const { container } = draw({ id: 's_11', layout: 'explain', title: 'Short', bullets: ['Sun'] });
+    const slide = container.querySelector<HTMLElement>('.slide')!;
+    const transform = slide.style.transform.match(/^scale\(([\d.]+)\)$/);
+    expect(transform).not.toBeNull();
+    expect(slide.style.getPropertyValue('--slide-scale')).toBe(transform![1]);
+  });
+
   test('renders maths through KaTeX', () => {
     const { container } = draw({ id: 's_06', layout: 'explain', title: 'Fractions', bullets: ['Half is $1/2$'] });
     expect(container.querySelector('.katex')).not.toBeNull();

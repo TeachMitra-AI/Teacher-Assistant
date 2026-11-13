@@ -5,8 +5,18 @@ import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ResourceView from './ResourceView';
+import { ApiError } from '../api';
 import * as resourcesLib from '../lib/resources';
+import * as cacheLib from '../lib/slidesOfflineCache';
 
+vi.mock('../auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+// Slice 5b: with the feature off the offline deck copy is neither written nor read.
+vi.mock('../lib/slidesOfflineCache', () => ({
+  saveDeckCopy: vi.fn(async () => {}),
+  getDeckCopy: vi.fn(async () => null),
+  removeDeckCopy: vi.fn(async () => {}),
+  clearDeckCopies: vi.fn(async () => {}),
+}));
 vi.mock('../components/TopBar', () => ({ default: () => null }));
 vi.mock('../components/Toast', () => ({ useToast: () => ({ show: vi.fn() }) }));
 vi.mock('../config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config')>()), SLIDES_ENABLED: false }));
@@ -44,7 +54,23 @@ describe('ResourceView — slides flag off', () => {
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     // Slice 5a: Present is hidden with the feature off too, matching Edit and Duplicate.
     expect(screen.queryByRole('button', { name: /present/i })).not.toBeInTheDocument();
+    // Slice 5b: Save as PDF too, and no offline copy is kept.
+    expect(screen.queryByRole('button', { name: /save as pdf/i })).not.toBeInTheDocument();
+    expect(cacheLib.saveDeckCopy).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
+  });
+
+  test('with no network, no offline copy is looked up', async () => {
+    vi.mocked(resourcesLib.getResource).mockRejectedValueOnce(new ApiError('Network error', 0));
+    render(
+      <MemoryRouter initialEntries={['/library/r1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByText('Could not load this resource.')).toBeInTheDocument();
+    expect(cacheLib.getDeckCopy).not.toHaveBeenCalled();
   });
 
   // Slice 4b: "Make slides from this" opens /slides/new, which doesn't exist with the flag off.

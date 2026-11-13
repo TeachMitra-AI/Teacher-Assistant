@@ -7849,3 +7849,52 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
   cursor: zoom-in;
 }
 .attachment-chip-open:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 4px; }
+
+/* ---- Teaching Slides print / Save as PDF (Slice 5b, README §8.7, D24) ------------------------------------------------
+   DeckPrintView portals .slides-print to <body>. On screen it sits offscreen at its print width, so SlideView's measured
+   scale already matches paper. On paper, body.slides-printing hides everything else and each slide gets its own
+   landscape page through a NAMED page, so the app-wide `@page { size: A4 }` (ResourceWorkspace's print) is untouched.
+   Print-safe colours: every theme prints dark text on white, because browsers leave out backgrounds by default. */
+.resource-offline-note,
+.resource-print-hint { font-size: 0.88rem; color: var(--text-muted); margin: 0 0 1rem; }
+.slides-print {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  width: 277mm; /* A4 landscape (297mm) minus the 10mm page margins */
+  visibility: hidden;
+  pointer-events: none;
+}
+.slides-print .slide-frame { border: 1px solid #999999; border-radius: 0; background: #ffffff; }
+.slides-print .slide,
+.slides-print .slide-theme-classic_cream,
+.slides-print .slide-theme-dark_blue,
+.slides-print .slide-theme-high_contrast {
+  background: #ffffff;
+  color: #111111;
+  --slide-accent: #7c2d12;
+  --slide-soft: #ffffff;
+}
+.slides-print .slide-answer,
+.slides-print .slide-example-box { border: 2px solid #7c2d12; }
+
+@page slides-print { size: A4 landscape; margin: 10mm; }
+
+@media print {
+  body.slides-printing > :not(.slides-print) { display: none !important; }
+  body.slides-printing .slides-print {
+    position: static;
+    left: auto;
+    visibility: visible;
+  }
+  .slides-print-page {
+    page: slides-print;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .slides-print-page:last-child { break-after: auto; }
+  /* S5b-2: a transform shrinks the 1920x1080 canvas only visually; its layout box stays 1080px tall, taller than the
+     ~718px printable height, so Chrome split it across pages and dropped part of the slide. On paper only, lay it out
+     at its printed size with zoom, using the scale SlideView measured (the sheet is 277mm wide on screen and paper). */
+  .slides-print .slide { transform: none !important; zoom: var(--slide-scale, 1); }
+}

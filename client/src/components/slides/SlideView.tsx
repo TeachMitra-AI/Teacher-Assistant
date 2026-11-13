@@ -1,8 +1,9 @@
 // Teaching Slides: draws ONE slide (docs/features/teaching-slides/README.md §8.2, D3). The same component is the
 // thumbnail, the viewer's main slide, and later the editor canvas, presenter and print page, so they can't drift.
 // The slide is laid out on a fixed 1920×1080 logical canvas and scaled to its container with a CSS transform, so text
-// wraps identically at every size. All text is model- or teacher-written: it reaches the DOM only through
-// formatInlineMath, which escapes first and then renders KaTeX (CLAUDE.md, .claude/rules/client.md).
+// wraps identically at every size (print lays it out with zoom instead; see index.css). All text is model- or
+// teacher-written: it reaches the DOM only through formatInlineMath, which escapes first and then renders KaTeX
+// (CLAUDE.md, .claude/rules/client.md).
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { formatInlineMath } from '../../lib/format';
 import type { Slide, SlideTheme } from '../../lib/slides';
@@ -179,6 +180,8 @@ export default function SlideView({ slide, theme, revealed = false, thumbnail = 
           height: SLIDE_HEIGHT,
           transform: `scale(${scale})`,
           ['--slide-fit' as string]: fit,
+          // The same scale for CSS: the print sheet lays the canvas out with `zoom` instead (index.css, S5b-2).
+          ['--slide-scale' as string]: scale,
         }}
         data-layout={slide.layout}
         data-text-fit={fit}
