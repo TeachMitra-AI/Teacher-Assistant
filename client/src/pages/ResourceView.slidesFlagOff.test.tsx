@@ -42,6 +42,8 @@ describe('ResourceView — slides flag off', () => {
     expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument();
     // The deck editor's route doesn't exist with the flag off (App.tsx), so Edit isn't offered either.
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+    // Slice 5a: Present is hidden with the feature off too, matching Edit and Duplicate.
+    expect(screen.queryByRole('button', { name: /present/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
   });
 

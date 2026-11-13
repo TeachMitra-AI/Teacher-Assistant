@@ -1,7 +1,7 @@
 // Teaching Slides, Slice 1: a saved deck opens in the existing viewer (its server-rendered Markdown), labelled Slides,
 // without the Edit button: the Markdown workspace can't edit a deck, and the server rejects a text-only save of one.
 import { describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ResourceView from './ResourceView';
@@ -190,5 +190,18 @@ describe('ResourceView — slide decks', () => {
     expect(await screen.findByText('1. Markdown fallback')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^present$/i })).not.toBeInTheDocument();
+  });
+
+  // Slice 5a: Present opens the presenter over the page; leaving it puts focus back on Present.
+  test('Present opens Present mode, and Escape returns to the page with focus on Present', async () => {
+    renderDeck(JSON.stringify(DECK));
+    const present = await screen.findByRole('button', { name: /^present$/i });
+    await userEvent.click(present);
+    const presenter = await screen.findByRole('dialog', { name: 'Presenting: Plants deck' });
+    expect(within(presenter).getByRole('region', { name: 'Slide 1 of 2' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /^Presenting/ })).not.toBeInTheDocument();
+    expect(present).toHaveFocus();
   });
 });

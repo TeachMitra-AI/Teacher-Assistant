@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Pencil, Copy, Presentation } from 'lucide-react';
+import { ArrowLeft, Trash2, Pencil, Copy, Presentation, Play } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import DeckViewer from '../components/slides/DeckViewer';
 import { useToast } from '../components/Toast';
@@ -11,6 +11,9 @@ import { duplicateDeck, parseDeck } from '../lib/slides';
 import { resourceTypeMeta, SLIDES_ENABLED } from '../config';
 import { ApiError } from '../api';
 import type { LibraryResource } from '../types';
+
+// Teaching Slides presenter (Slice 5a): loaded only when a teacher presents, so the viewer's chunk doesn't carry it.
+const PresentMode = lazy(() => import('../components/slides/PresentMode'));
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -52,6 +55,7 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
     }
   }
 
+  const [presenting, setPresenting] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   async function handleDuplicate() {
     if (!resource || duplicating) return;
@@ -114,6 +118,13 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 </p>
               </div>
               <div className="resource-doc-actions">
+                {/* Present (Slice 5a) makes no request, so nothing server-side gates it; it is hidden with the feature
+                    off only to match Edit and Duplicate (the flag is the feature's kill switch). */}
+                {deck && SLIDES_ENABLED && (
+                  <button type="button" className="btn-primary resource-doc-edit" onClick={() => setPresenting(true)}>
+                    <Play size={15} aria-hidden="true" /> Present
+                  </button>
+                )}
                 {/* A slide deck is edited through its slides in the deck editor (the Markdown workspace can't, and the
                     server rejects a text-only save of a deck). Hidden with the feature off, like Duplicate. */}
                 {deck && SLIDES_ENABLED && (
@@ -163,6 +174,12 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
                 </button>
               </div>
             </header>
+
+            {deck && presenting && (
+              <Suspense fallback={null}>
+                <PresentMode deck={deck} title={resource.title} onExit={() => setPresenting(false)} />
+              </Suspense>
+            )}
 
             {deck ? (
               <DeckViewer key={resource.id} deck={deck} />
