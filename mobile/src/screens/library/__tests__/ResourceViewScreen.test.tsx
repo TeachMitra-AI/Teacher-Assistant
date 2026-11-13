@@ -136,3 +136,31 @@ describe('ResourceViewScreen', () => {
     await waitFor(() => expect(Print.printToFileAsync).toHaveBeenCalledTimes(1));
   });
 });
+
+// Teaching Slides, Slice 1: a deck opens read-only (its server-rendered text), labelled Slides, with no Edit button;
+// the server rejects a text-only save of a deck anyway. An unknown type falls back instead of crashing.
+describe('ResourceViewScreen — resource types', () => {
+  beforeEach(() => {
+    getResource.mockReset();
+  });
+
+  it('shows a slide deck without the Edit button', async () => {
+    getResource.mockResolvedValueOnce({ ...RESOURCE, type: 'slides', title: 'Photosynthesis deck' });
+    await act(async () => {
+      renderScreen();
+    });
+    await waitFor(() => expect(screen.getByText('Photosynthesis deck')).toBeTruthy());
+    expect(screen.getByText('Slides')).toBeTruthy();
+    expect(screen.queryByText('Edit')).toBeNull();
+    expect(screen.getByText('Delete')).toBeTruthy();
+  });
+
+  it('renders an unknown type with the General Resource label', async () => {
+    getResource.mockResolvedValueOnce({ ...RESOURCE, type: 'something_new' });
+    await act(async () => {
+      renderScreen();
+    });
+    await waitFor(() => expect(screen.getByText('General Resource')).toBeTruthy());
+    expect(screen.getByText('Edit')).toBeTruthy();
+  });
+});

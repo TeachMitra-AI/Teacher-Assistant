@@ -44,7 +44,26 @@ const { formatMeta } = require('../lib/assessmentFormats');
 // Notification system hook (docs/notification-system-plan.md): a saved resource fires a system notification from
 // the SAVE endpoint below, never from the generation contract, so POST /resources/generate is untouched.
 const { createNotification } = require('../lib/notificationService');
-const { readNotificationsFlags } = require('../lib/flags');
+const { readNotificationsFlags, readSlidesFlags } = require('../lib/flags');
+// Teaching Slides (docs/features/teaching-slides/README.md): deck schema, prompt and request schema.
+const {
+  slideDeckDocumentSchema,
+  slideDeckTextFields,
+  applyDeckRepairs,
+  normalizeDeckMath,
+  buildDeckFromGeneration,
+  takeDiagramIntents,
+  slideDiagramText,
+  renderSlideDeckMarkdown,
+} = require('../lib/slideDeckSchema');
+const {
+  buildSlidesPrompt, buildSlideAssistPrompt, fence, GENERATION_LAYOUTS, ASSIST_TEXT_FIELDS,
+} = require('../lib/slidesPrompt');
+const {
+  generateSlidesSchema, generateSlidesFromSourceSchema, slideAssistSchema,
+} = require('../actions/schemas/generateSlides');
+// Slide diagrams reuse the Learning Representation renderer's code, not its rollout flag (D15).
+const { render: renderRepresentation } = require('../learningRepresentation/rendering/renderer');
 
 const router = express.Router();
 
@@ -55,12 +74,15 @@ const RESOURCE_TYPE_NOTIFICATION_LABEL = {
   assessment: 'assessment',
   explanation: 'explanation',
   general: 'resource',
+  slides: 'slide deck',
 };
 
 // Request bodies are parsed by the app-level JSON middleware in index.js, which allows 64kb on /api/resources
 // (a full lesson plan can exceed the default 16kb) and keeps 16kb elsewhere.
 
-const RESOURCE_TYPES = ['lesson_plan', 'classroom_activity', 'assessment', 'explanation', 'general'];
+// `slides` (Teaching Slides) holds a deck in `structured`; its `content` is always rendered by the server (see
+// readSlideDeck and the POST/PATCH handlers).
+const RESOURCE_TYPES = ['lesson_plan', 'classroom_activity', 'assessment', 'explanation', 'general', 'slides'];
 
 const MAX_TITLE = 200;
 const MAX_CONTENT = 50000;
@@ -128,6 +150,7 @@ const TYPE_LABELS = {
   assessment: 'Assessment',
   explanation: 'Explanation',
   general: 'General Resource',
+  slides: 'Teaching Slides',
 };
 
 function actionInstruction(action, targetGrade) {
@@ -780,6 +803,40 @@ function tryRenderFromStructured(raw) {
   return renderAssessmentMarkdown(config, docParsed.data);
 }
 
+/**
+ * Teaching Slides: parses and validates a client-supplied `structured` string as a deck. Returns the validated deck
+ * (re-serialise it, never the raw string) or null. Every save of a `slides` resource goes through this, so a stored
+ * deck always matches slideDeckDocumentSchema and its `content` is always the server's rendering of it.
+ */
+function readSlideDeck(structuredStr) {
+  if (typeof structuredStr !== 'string' || !structuredStr) return null;
+  let raw;
+  try {
+    raw = JSON.parse(structuredStr);
+  } catch {
+    return null;
+  }
+  const parsed = slideDeckDocumentSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+// Columns of a `slides` resource that the server derives from its deck on every write, overriding client values.
+const DECK_DERIVED_KEYS = ['content', 'grade', 'subject', 'language'];
+
+/** The stored `structured` string plus every DECK_DERIVED_KEYS column, from a validated deck. */
+function deckDerivedFields(deck) {
+  return {
+    structured: JSON.stringify(deck),
+    content: renderSlideDeckMarkdown(deck),
+    grade: deck.meta.grade,
+    subject: deck.meta.subject,
+    language: deck.meta.language,
+  };
+}
+
+const SLIDES_DISABLED_BODY = { error: 'Teaching Slides is not available yet.', code: 'SLIDES_DISABLED' };
+const INVALID_DECK_MESSAGE = 'structured did not match the expected slide deck format.';
+
 // Shape a DB row into the client DTO — only fields the client needs, nothing
 // internal. Keeps ownership/plumbing columns from leaking.
 function toDto(r) {
@@ -845,9 +902,19 @@ router.post('/resources', authRequired, asyncHandler(async (req, res) => {
   }
   const data = parsed.data;
 
+  if (data.type === 'slides') {
+    // Gated so no `slides` row can exist before every client tolerates the type (README §9.7 G4). The deck replaces
+    // the structured-questions path below; the server derives `content` and the grade/subject/language columns from
+    // it, so the Library card can never disagree with the deck.
+    if (!readSlidesFlags(process.env).enabled) return res.status(503).json(SLIDES_DISABLED_BODY);
+    const deck = readSlideDeck(data.structured);
+    if (!deck) return res.status(400).json({ error: INVALID_DECK_MESSAGE });
+    Object.assign(data, deckDerivedFields(deck));
+  }
+
   // A `structured` payload with native questions wins over any client `content`: the server is the only thing that
   // renders Markdown from question data. Anything without a valid `schemaVersion: 2` + `questions` is untouched.
-  const structuredQuestions = tryReadStructuredQuestions(data.structured);
+  const structuredQuestions = data.type === 'slides' ? null : tryReadStructuredQuestions(data.structured);
   if (structuredQuestions) {
     const rendered = tryRenderFromStructured(structuredQuestions);
     if (!rendered) {
@@ -934,8 +1001,26 @@ router.patch('/resources/:id', authRequired, asyncHandler(async (req, res) => {
   if (!existing) return res.status(404).json({ error: 'Resource not found.' });
 
   const data = { ...parsed.data };
+
+  // Teaching Slides: a deck can't be retyped either way (its `structured` and `content` would no longer agree). Its
+  // `content`, `grade`, `subject` and `language` only ever change as values derived from a validated deck, so they
+  // can't be edited without sending the deck; a title-only edit passes. Not flag-gated: it's the teacher's own data.
+  const isSlides = existing.type === 'slides';
+  if (data.type !== undefined && (data.type === 'slides') !== isSlides) {
+    return res.status(400).json({ error: 'The type of a slide deck cannot be changed.' });
+  }
+  if (isSlides) {
+    if (data.structured !== undefined) {
+      const deck = readSlideDeck(data.structured);
+      if (!deck) return res.status(400).json({ error: INVALID_DECK_MESSAGE });
+      Object.assign(data, deckDerivedFields(deck));
+    } else if (DECK_DERIVED_KEYS.some((key) => data[key] !== undefined)) {
+      return res.status(400).json({ error: 'A slide deck is edited through its slides, not its text or details.' });
+    }
+  }
+
   // Same re-render rule as create — see tryReadStructuredQuestions.
-  const structuredQuestions = tryReadStructuredQuestions(data.structured);
+  const structuredQuestions = isSlides ? null : tryReadStructuredQuestions(data.structured);
   if (structuredQuestions) {
     const rendered = tryRenderFromStructured(structuredQuestions);
     if (!rendered) {
@@ -1124,6 +1209,10 @@ router.post('/resources/:id/ai-action', authRequired, asyncHandler(async (req, r
 
   const resource = await findOwned(req.params.id, req.user.id);
   if (!resource) return res.status(404).json({ error: 'Resource not found.', requestId });
+  // These actions rewrite Markdown `content`; a deck's content is derived from its slides (see PATCH above).
+  if (resource.type === 'slides') {
+    return res.status(400).json({ error: 'AI actions are not available for slide decks.', code: 'NOT_SUPPORTED', requestId });
+  }
 
   if (ASSESSMENT_ACTIONS.includes(action)) {
     const result = await handleAssessmentAction(gemini, resource, action, requestId);
@@ -1314,6 +1403,16 @@ const SOURCE_AI_ERROR_MESSAGES = {
   upstreamUnavailableMessage: 'Failed to read the pages. Please try again.',
 };
 
+// Runs after requireAttachmentsEnabled, before multer: textbook-page routes take fewer files and pages than Coach.
+function capSourceAttachmentFlags(req, res, next) {
+  req.attachmentFlags = {
+    ...req.attachmentFlags,
+    maxFiles: Math.min(req.attachmentFlags.maxFiles, SOURCE_MAX_FILES),
+    maxPdfPages: Math.min(req.attachmentFlags.maxPdfPages, SOURCE_MAX_PDF_PAGES),
+  };
+  next();
+}
+
 router.post(
   '/resources/generate-from-source',
   authRequired,
@@ -1323,14 +1422,7 @@ router.post(
       code: 'SOURCE_GENERATION_DISABLED',
     },
   }),
-  (req, res, next) => {
-    req.attachmentFlags = {
-      ...req.attachmentFlags,
-      maxFiles: Math.min(req.attachmentFlags.maxFiles, SOURCE_MAX_FILES),
-      maxPdfPages: Math.min(req.attachmentFlags.maxPdfPages, SOURCE_MAX_PDF_PAGES),
-    };
-    next();
-  },
+  capSourceAttachmentFlags,
   uploadFiles,
   asyncHandler(async (req, res) => {
     const requestId = crypto.randomUUID();
@@ -1632,6 +1724,543 @@ router.post('/resources/generate-lesson-plan', authRequired, asyncHandler(async 
 
   const content = renderLessonPlanMarkdown(docParsed.data, config);
   return res.json({ content, requestId });
+}));
+
+// ---- Teaching Slides generation (docs/features/teaching-slides/README.md §8.4) ----------------------------------
+// Three routes share the helpers below: generate-slides (topic or saved lesson plan), generate-slides-from-source
+// (textbook pages) and slides/assist (one slide). Each has its own GeminiService instance (index.js), the per-user
+// slides budget and an exact-path rate limiter. Nothing is persisted: the client saves the deck through POST
+// /resources, where it is validated again. The model's JSON is untrusted everywhere: finishReason, parse, math
+// repair (retried), then slideDeckDocumentSchema.
+
+/**
+ * Per-request plumbing shared by the slides routes: cancel-on-disconnect, metadata-only telemetry, and responses that
+ * are dropped when the client has gone. Abort listens on `res`, not `req`: on current Node an IncomingMessage emits
+ * 'close' once its body is consumed, i.e. on every request, whereas the response closes before finishing only when
+ * the client goes away.
+ * Budget (decisions C and D23, 2026-11-12): the unit spent before generating is given back only when the request ended
+ * without a deck or slide AND the model produced no output (`outputTokens === 0` and no response received): an upstream
+ * error, a blocked prompt, an all-keys failure. Anything the model did produce keeps the unit, so a deck that fails
+ * validation (even after its retry), a truncated answer or unreadable-pages verdict still counts: Gemini spent real tokens
+ * on it, and refunding those would leave only the per-IP limiter bounding them. A success keeps it. A teacher's Cancel
+ * is not a failure and is not refunded, so starting and cancelling can't be used to spend quota for free.
+ * @param {object} fields logged with every completion line; ids, enums and counts only, never teacher or model text
+ * @param {{budget?: object, userId?: string}} [charge] the budget unit this request spent, refunded on failure
+ */
+function openSlidesRequest(res, logTag, fields, { budget, userId } = {}) {
+  const startedAt = Date.now();
+  const abortController = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) abortController.abort();
+  });
+  const stats = {
+    attempts: 0,
+    validationRetries: 0,
+    modelResponses: 0,
+    callsMade: 0,
+    promptTokens: 0,
+    outputTokens: 0,
+    thinkingTokens: 0,
+    diagramsRequested: 0,
+    diagramsRendered: 0,
+  };
+  const { signal } = abortController;
+  let budgetRefunded = false;
+  const refundIfFailed = (status) => {
+    if (status === 200 || signal.aborted || budgetRefunded || !budget || typeof budget.refund !== 'function') return;
+    // The model produced something (tokens counted, or a response that carried no usage data): the unit stays spent.
+    if (stats.outputTokens > 0 || stats.modelResponses > 0) return;
+    budget.refund(userId);
+    budgetRefunded = true;
+  };
+  const log = (status, code, extra = {}) => {
+    console.log(`${logTag} completed`, {
+      ...fields, ...stats, latencyMs: Date.now() - startedAt, ok: status === 200, status, code, budgetRefunded, ...extra,
+    });
+  };
+  return {
+    signal,
+    stats,
+    send(status, body, code) {
+      refundIfFailed(status);
+      log(status, code);
+      if (signal.aborted) return undefined;
+      return res.status(status).json(body);
+    },
+    sendError(error, messages) {
+      refundIfFailed(undefined);
+      // The upstream HTTP status (e.g. 404 for a model a key can't use), so a failure can be diagnosed from this line.
+      log(undefined, error.code || 'UPSTREAM_ERROR', { upstreamStatus: error.status });
+      if (signal.aborted) return undefined;
+      return sendAiError(res, error, fields.requestId, messages);
+    },
+  };
+}
+
+function addUsage(stats, result) {
+  stats.modelResponses += 1;
+  stats.callsMade += result.metrics?.callsMade || 0;
+  stats.promptTokens += result.usage?.promptTokenCount || 0;
+  stats.outputTokens += result.usage?.candidatesTokenCount || 0;
+  stats.thinkingTokens += result.usage?.thoughtsTokenCount || 0;
+}
+
+const slidesFailure = (status, code, error, requestId) => ({ ok: false, status, code, body: { error, code, requestId } });
+
+/**
+ * One deck from one prompt: the Slice 1 generation loop, shared by every source.
+ * `attachments` (pages only) are re-sent on a regeneration, since the slides must stay grounded in them. `pages`
+ * turns on the `sourceReadable` verdict: false is a 422 rather than an invented deck.
+ * @returns {Promise<{ok: true, deck: object, intents: Array<{index: number, type: string}>}
+ *   | {ok: false, status: number, code: string, body: object} | {ok: false, error: Error}>}
+ */
+async function runSlidesGeneration({
+  gemini, prompt, language, length, meta, attachments, pages = false, requestId, signal, stats, logTag,
+}) {
+  const { systemInstruction, userText, responseSchema } = prompt;
+  // Decision A (2026-11-11): one regeneration when a deck fails validation (e.g. a bullet over the accepted length,
+  // too many bullets, the wrong slide count), within the same request and budget unit. Separate from the LaTeX retries.
+  let validationRetried = false;
+  for (let attempt = 1; ; attempt += 1) {
+    stats.attempts = attempt;
+    let result;
+    try {
+      result = await gemini.generateContent(
+        { systemInstruction, userText, language, responseSchema, attachments },
+        { correlationId: requestId, signal }
+      );
+    } catch (error) {
+      stats.callsMade += error.metrics?.callsMade || 0;
+      return { ok: false, error };
+    }
+    addUsage(stats, result);
+
+    // A JSON answer cut off at the output cap can't be continued (gemini.js); say so plainly instead of "malformed".
+    // Not retried: a retry would most likely overflow again at full cost.
+    if (result.finishReason === 'MAX_TOKENS') {
+      return slidesFailure(502, 'OUTPUT_TRUNCATED', 'The slides were too long to finish. Please try again, or choose a shorter deck.', requestId);
+    }
+
+    let raw;
+    try {
+      raw = JSON.parse(result.text);
+    } catch {
+      return slidesFailure(502, 'INVALID_AI_RESPONSE', 'The generated slides were malformed. Please try again.', requestId);
+    }
+
+    if (pages && raw && typeof raw === 'object') {
+      if (raw.sourceReadable === false) {
+        console.warn(`${logTag} source pages were not readable`, { requestId });
+        return slidesFailure(
+          422,
+          'SOURCE_UNREADABLE',
+          "We couldn't read these pages clearly. Retake the photo in good light, flat and in focus, and try again.",
+          requestId
+        );
+      }
+      delete raw.sourceReadable;
+    }
+
+    // Same two-stage LaTeX handling as the other generators; only this check retries.
+    const normalized = normalizeDeckMath(raw);
+    const sanitized = sanitizeTextFields(slideDeckTextFields(normalized));
+    if (!sanitized.ok) {
+      console.warn(`${logTag} AI response contained unrepairable LaTeX`, { requestId, attempt });
+      if (attempt <= MAX_LATEX_REGEN_ATTEMPTS) continue;
+      return slidesFailure(
+        502,
+        'INVALID_AI_RESPONSE',
+        'The generated slides contained formatting that could not be safely rendered. Please try again.',
+        requestId
+      );
+    }
+    applyDeckRepairs(normalized, sanitized.repaired);
+
+    // diagramIntent is a request to the diagram pass, not a deck field; it is checked and removed here.
+    const intents = takeDiagramIntents(normalized);
+    const built = buildDeckFromGeneration(normalized, meta);
+    const docParsed = built ? slideDeckDocumentSchema.safeParse(built) : null;
+    // The responseSchema's layout enum is only a hint to Gemini. Re-check it here: a model-emitted explain_diagram
+    // slide would otherwise carry a diagram that never went through the grounded renderer (D8).
+    const layoutsAllowed = Boolean(built) && built.slides.every(
+      (slide) => Boolean(slide) && GENERATION_LAYOUTS.includes(slide.layout)
+    );
+    if (!docParsed || !docParsed.success || !layoutsAllowed || docParsed.data.slides.length !== length) {
+      // Issue path and code only: Zod's messages can quote model-chosen key names ("Unrecognized key: ...").
+      console.warn(`${logTag} AI response failed deck validation`, {
+        requestId,
+        attempt,
+        willRetry: !validationRetried,
+        slideCount: Array.isArray(built?.slides) ? built.slides.length : null,
+        layoutsAllowed,
+        issues: docParsed && !docParsed.success
+          ? docParsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.join('.'), code: i.code }))
+          : undefined,
+      });
+      if (!validationRetried) {
+        validationRetried = true;
+        stats.validationRetries = 1;
+        continue;
+      }
+      return slidesFailure(502, 'INVALID_AI_RESPONSE', 'The generated slides did not match the expected structure. Please try again.', requestId);
+    }
+    return { ok: true, deck: docParsed.data, intents };
+  }
+}
+
+/**
+ * The diagram pass (D8, D15): at most MAX_DIAGRAMS calls, in parallel, each through the Learning Representation
+ * renderer grounded on that slide's own text, so a diagram can't add a fact the slide doesn't state. A rendered slide
+ * becomes explain_diagram; a failed render leaves the plain explain slide (the deck is still good). The finished deck
+ * is validated again; if it somehow fails, the deck without diagrams is returned.
+ */
+async function addDeckDiagrams({ gemini, deck, intents, requestId, signal, stats, logTag }) {
+  stats.diagramsRequested = intents.length;
+  if (intents.length === 0) return deck;
+
+  // The slide text is model output derived from untrusted input, so it is fenced like the other slides prompts before
+  // it goes inside the renderer's ``` delimiters.
+  const results = await Promise.all(intents.map(({ index, type }) => {
+    const slide = deck.slides[index];
+    return renderRepresentation({
+      gemini, representation: type, prompt: fence(slide.title), answer: fence(slideDiagramText(slide)), requestId, signal,
+    });
+  }));
+
+  const next = JSON.parse(JSON.stringify(deck)); // a validated deck is plain JSON
+  let rendered = 0;
+  results.forEach((result, i) => {
+    addUsage(stats, result);
+    if (!result.ok) return;
+    const slide = next.slides[intents[i].index];
+    slide.layout = 'explain_diagram';
+    slide.diagram = { type: result.representation, data: result.data };
+    rendered += 1;
+  });
+  const failures = results.filter((r) => !r.ok).map((r) => r.reason);
+  if (failures.length > 0) console.warn(`${logTag} diagram render failed`, { requestId, reasons: failures });
+  if (rendered === 0) return deck;
+
+  const parsed = slideDeckDocumentSchema.safeParse(next);
+  if (!parsed.success) {
+    console.warn(`${logTag} deck with diagrams failed validation`, {
+      requestId, issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.join('.'), code: i.code })),
+    });
+    return deck;
+  }
+  stats.diagramsRendered = rendered;
+  return parsed.data;
+}
+
+/** Sends a generation outcome, running the diagram pass on success when the teacher left Diagrams on. */
+async function sendSlidesOutcome(ctx, outcome, { gemini, include, requestId, logTag, aiErrorMessages }) {
+  if (outcome.error) return ctx.sendError(outcome.error, aiErrorMessages);
+  if (!outcome.ok) return ctx.send(outcome.status, outcome.body, outcome.code);
+
+  const deck = include.diagrams === false
+    ? outcome.deck
+    : await addDeckDiagrams({ gemini, deck: outcome.deck, intents: outcome.intents, requestId, signal: ctx.signal, stats: ctx.stats, logTag });
+  return ctx.send(200, { structured: JSON.stringify(deck), content: renderSlideDeckMarkdown(deck), requestId });
+}
+
+const SLIDES_BUDGET_BODY = (requestId) => ({
+  error: 'You have used up today\'s slide deck budget. Please try again tomorrow.',
+  code: 'BUDGET_EXHAUSTED',
+  requestId,
+});
+
+// POST /api/resources/generate-slides: one deck of 6 or 10 slides from a topic, or from one of the teacher's saved
+// lesson plans. Returns { structured, content, requestId } like /resources/generate, so the client saves
+// `structured` and the server re-renders `content` on save.
+// Order, before any cost: auth, SLIDES_ENABLED, request schema, the lesson plan (owner-scoped: missing and
+// not-yours are the same 404), then one unit of the per-user budget (not refunded).
+// A lesson plan's `content` may have been hand-edited, so it is untrusted text in the user turn (§9.7 G9).
+router.post('/resources/generate-slides', authRequired, asyncHandler(async (req, res) => {
+  const requestId = crypto.randomUUID();
+
+  if (!readSlidesFlags(process.env).enabled) {
+    return res.status(503).json({ ...SLIDES_DISABLED_BODY, requestId });
+  }
+
+  const gemini = req.app.locals.slidesGemini;
+  if (!gemini || typeof gemini.generateContent !== 'function') {
+    return res.status(503).json({ error: 'AI features are unavailable right now.', requestId });
+  }
+
+  const parsed = generateSlidesSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid slides request.', requestId });
+  }
+  const config = parsed.data;
+  const language = config.language && LANGUAGE_NAMES[config.language] ? config.language : 'en';
+
+  let { topic, grade, subject } = config;
+  let source;
+  const meta = { source: 'topic' };
+  if (config.source === 'lesson_plan') {
+    const plan = await findOwned(config.resourceId, req.user.id);
+    if (!plan) return res.status(404).json({ error: 'Resource not found.', requestId });
+    if (plan.type !== 'lesson_plan') {
+      return res.status(400).json({ error: 'Slides can be made only from a lesson plan.', code: 'NOT_A_LESSON_PLAN', requestId });
+    }
+    if (!plan.content || !plan.content.trim()) {
+      return res.status(400).json({ error: 'This lesson plan is empty.', code: 'EMPTY_LESSON_PLAN', requestId });
+    }
+    // Request values win; the plan's own columns fill the gaps. All are bounded like the request's (resourceFields).
+    topic = topic || plan.title;
+    grade = grade || plan.grade || '';
+    subject = subject || plan.subject || '';
+    source = { kind: 'lesson_plan', text: plan.content };
+    meta.source = 'lesson_plan';
+    meta.sourceResourceId = plan.id;
+  }
+
+  const budget = req.app.locals.slidesBudget;
+  if (budget && !budget.consume(req.user.id)) {
+    return res.status(429).json(SLIDES_BUDGET_BODY(requestId));
+  }
+
+  const logTag = '[resources.generateSlides]';
+  const ctx = openSlidesRequest(
+    res, logTag, { requestId, source: meta.source, length: config.length, language }, { budget, userId: req.user.id }
+  );
+  const prompt = buildSlidesPrompt({ ...config, topic, grade, subject, language }, { source });
+  const outcome = await runSlidesGeneration({
+    gemini,
+    prompt,
+    language,
+    length: config.length,
+    meta: { grade, subject, language, topic, ...meta },
+    requestId,
+    signal: ctx.signal,
+    stats: ctx.stats,
+    logTag,
+  });
+  return sendSlidesOutcome(ctx, outcome, { gemini, include: config.include, requestId, logTag, aiErrorMessages: AI_ERROR_MESSAGES });
+}));
+
+/** Whether a budget counter has at least one unit left, without spending it. Stubs without `peek` pass. */
+function hasBudgetLeft(budget, userId) {
+  if (!budget || typeof budget.peek !== 'function' || !Number.isFinite(budget.limit)) return true;
+  return budget.peek(userId) < budget.limit;
+}
+
+// POST /api/resources/generate-slides-from-source: one deck grounded in 1-3 textbook page photos or PDFs, through
+// Snap-to-Lesson's chain. Multipart: repeated `files` plus one `params` JSON string (generateSlidesFromSourceSchema).
+// Gates, in order, before any cost: auth, ATTACHMENTS_ENABLED + school allow-list + SLIDES_ENABLED (before multer, so
+// a disabled request never buffers an upload), multer limits, the params schema, magic-byte file checks, then one unit
+// of the attachment budget AND one of the slides budget (D14). The slides budget is checked first without spending,
+// so a teacher out of decks doesn't also lose an attachment unit. Files live in memory for the request only and are
+// never written to disk, the database or the logs. Uses the slides GeminiService (its 10240-token cap; the attachment
+// instance's 4096 is too low for a deck, §10.1). index.js mounts the attachment rate limiter on this exact path.
+router.post(
+  '/resources/generate-slides-from-source',
+  authRequired,
+  requireAttachmentsEnabled({
+    extraGate: { isEnabled: () => readSlidesFlags(process.env).enabled, code: 'SLIDES_DISABLED' },
+  }),
+  capSourceAttachmentFlags,
+  uploadFiles,
+  asyncHandler(async (req, res) => {
+    const requestId = crypto.randomUUID();
+    const flags = req.attachmentFlags;
+
+    const gemini = req.app.locals.slidesGemini;
+    if (!gemini || typeof gemini.generateContent !== 'function') {
+      return res.status(503).json({ error: 'AI features are unavailable right now.', requestId });
+    }
+
+    const files = req.files || [];
+    if (files.length === 0) {
+      return res.status(400).json({ error: 'At least one file is required.', code: 'FILE_REQUIRED', requestId });
+    }
+
+    let params;
+    try {
+      params = JSON.parse(typeof req.body?.params === 'string' ? req.body.params : '');
+    } catch {
+      return res.status(400).json({ error: 'Invalid slides request.', requestId });
+    }
+    const parsed = generateSlidesFromSourceSchema.safeParse(params);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid slides request.', requestId });
+    }
+    const config = parsed.data;
+    const language = config.language && LANGUAGE_NAMES[config.language] ? config.language : 'en';
+
+    const validation = validateAttachmentBatch(
+      files.map((f) => f.buffer),
+      {
+        maxBytes: flags.maxFileSizeMb * 1024 * 1024,
+        maxPdfPages: flags.maxPdfPages,
+        maxFiles: flags.maxFiles,
+        maxTotalBytes: flags.maxTotalSizeMb * 1024 * 1024,
+      }
+    );
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.message, code: validation.code, requestId });
+    }
+
+    const slidesBudget = req.app.locals.slidesBudget;
+    if (!hasBudgetLeft(slidesBudget, req.user.id)) return res.status(429).json(SLIDES_BUDGET_BODY(requestId));
+    const attachmentBudget = req.app.locals.attachmentBudget;
+    if (attachmentBudget && !attachmentBudget.consume(req.user.id)) {
+      return res.status(429).json({
+        error: 'You have used up today\'s attachment budget. Please try again tomorrow.',
+        code: 'BUDGET_EXHAUSTED',
+        requestId,
+      });
+    }
+    if (slidesBudget && !slidesBudget.consume(req.user.id)) return res.status(429).json(SLIDES_BUDGET_BODY(requestId));
+
+    const logTag = '[resources.generateSlidesFromSource]';
+    // Only the slides unit is refunded on failure (decision C names the deck budget); the attachment unit stays spent.
+    const ctx = openSlidesRequest(res, logTag, {
+      requestId,
+      source: 'pages',
+      length: config.length,
+      language,
+      fileCount: files.length,
+      totalBytes: files.reduce((sum, f) => sum + f.buffer.length, 0),
+    }, { budget: slidesBudget, userId: req.user.id });
+    const mimeTypes = validation.files.map((f) => f.mimeType);
+    const attachments = files.map((file, i) => ({ mimeType: mimeTypes[i], data: file.buffer.toString('base64') }));
+    const outcome = await runSlidesGeneration({
+      gemini,
+      prompt: buildSlidesPrompt({ ...config, language }, { source: { kind: 'pages', mimeTypes } }),
+      language,
+      length: config.length,
+      meta: { grade: config.grade, subject: config.subject, language, topic: config.topic, source: 'pages' },
+      attachments,
+      pages: true,
+      requestId,
+      signal: ctx.signal,
+      stats: ctx.stats,
+      logTag,
+    });
+    return sendSlidesOutcome(ctx, outcome, {
+      gemini, include: config.include, requestId, logTag, aiErrorMessages: SOURCE_AI_ERROR_MESSAGES,
+    });
+  })
+);
+
+// POST /api/resources/slides/assist: Simplify or Regenerate ONE slide of the client's current deck, as a preview the
+// teacher explicitly Applies (Slice 4 UI). Persists nothing; the deck may be unsaved. One unit of the slides budget.
+// The model may change only the slide's text: id, layout, reveal and diagram are kept from the validated input, and
+// the revised slide is accepted only if the whole deck still passes slideDeckDocumentSchema. A diagram is kept as it
+// was; it was grounded on the old text, so Regenerate on a diagram slide may need the teacher's eye.
+router.post('/resources/slides/assist', authRequired, asyncHandler(async (req, res) => {
+  const requestId = crypto.randomUUID();
+
+  if (!readSlidesFlags(process.env).enabled) {
+    return res.status(503).json({ ...SLIDES_DISABLED_BODY, requestId });
+  }
+
+  const gemini = req.app.locals.slidesGemini;
+  if (!gemini || typeof gemini.generateContent !== 'function') {
+    return res.status(503).json({ error: 'AI features are unavailable right now.', requestId });
+  }
+
+  const parsed = slideAssistSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid assist request.', requestId });
+  }
+  const { slideId, action } = parsed.data;
+  const deckParsed = slideDeckDocumentSchema.safeParse(parsed.data.deck);
+  if (!deckParsed.success) {
+    return res.status(400).json({ error: 'deck did not match the expected slide deck format.', requestId });
+  }
+  const deck = deckParsed.data;
+  const index = deck.slides.findIndex((s) => s.id === slideId);
+  if (index === -1) return res.status(400).json({ error: 'That slide is not in this deck.', requestId });
+  const original = deck.slides[index];
+  const language = LANGUAGE_NAMES[deck.meta.language] ? deck.meta.language : 'en';
+
+  const budget = req.app.locals.slidesBudget;
+  if (budget && !budget.consume(req.user.id)) {
+    return res.status(429).json(SLIDES_BUDGET_BODY(requestId));
+  }
+
+  const logTag = '[resources.slideAssist]';
+  const ctx = openSlidesRequest(
+    res, logTag, { requestId, action, layout: original.layout, language }, { budget, userId: req.user.id }
+  );
+  const { systemInstruction, userText, responseSchema } = buildSlideAssistPrompt({ deck, slideIndex: index, action });
+
+  for (let attempt = 1; ; attempt += 1) {
+    ctx.stats.attempts = attempt;
+    let result;
+    try {
+      result = await gemini.generateContent(
+        { systemInstruction, userText, language, responseSchema },
+        { correlationId: requestId, signal: ctx.signal }
+      );
+    } catch (error) {
+      ctx.stats.callsMade += error.metrics?.callsMade || 0;
+      return ctx.sendError(error, AI_ERROR_MESSAGES);
+    }
+    addUsage(ctx.stats, result);
+
+    if (result.finishReason === 'MAX_TOKENS') {
+      const failure = slidesFailure(502, 'OUTPUT_TRUNCATED', 'The slide was too long to finish. Please try again.', requestId);
+      return ctx.send(failure.status, failure.body, failure.code);
+    }
+
+    let raw;
+    try {
+      raw = JSON.parse(result.text);
+    } catch {
+      raw = null;
+    }
+    const rawSlide = raw && typeof raw === 'object' && raw.slide && typeof raw.slide === 'object' && !Array.isArray(raw.slide)
+      ? raw.slide
+      : null;
+    if (!rawSlide) {
+      const failure = slidesFailure(502, 'INVALID_AI_RESPONSE', 'The revised slide was malformed. Please try again.', requestId);
+      return ctx.send(failure.status, failure.body, failure.code);
+    }
+
+    // Only the text fields are taken from the model; anything else it sent (layout, id, diagram, unknown keys) is dropped.
+    const textOnly = {};
+    for (const field of ASSIST_TEXT_FIELDS) if (rawSlide[field] !== undefined) textOnly[field] = rawSlide[field];
+    const normalized = normalizeDeckMath({ slides: [textOnly] });
+    const sanitized = sanitizeTextFields(slideDeckTextFields(normalized));
+    if (!sanitized.ok) {
+      console.warn(`${logTag} AI response contained unrepairable LaTeX`, { requestId, attempt });
+      if (attempt <= MAX_LATEX_REGEN_ATTEMPTS) continue;
+      const failure = slidesFailure(
+        502,
+        'INVALID_AI_RESPONSE',
+        'The revised slide contained formatting that could not be safely rendered. Please try again.',
+        requestId
+      );
+      return ctx.send(failure.status, failure.body, failure.code);
+    }
+    applyDeckRepairs(normalized, sanitized.repaired);
+
+    // buildDeckFromGeneration drops the empty strings/arrays the model fills unused fields with.
+    const cleaned = buildDeckFromGeneration(normalized, deck.meta).slides[0];
+    const revised = { id: original.id, layout: original.layout };
+    for (const field of ASSIST_TEXT_FIELDS) if (cleaned[field] !== undefined) revised[field] = cleaned[field];
+    // Notes are never added to a slide that had none, and never lost: a reply without notes keeps the teacher's own.
+    if (original.notes === undefined) delete revised.notes;
+    else if (revised.notes === undefined) revised.notes = original.notes;
+    if (original.reveal !== undefined) revised.reveal = original.reveal;
+    if (original.diagram !== undefined) revised.diagram = original.diagram;
+
+    const nextParsed = slideDeckDocumentSchema.safeParse({
+      ...deck,
+      slides: deck.slides.map((s, i) => (i === index ? revised : s)),
+    });
+    if (!nextParsed.success) {
+      console.warn(`${logTag} AI response failed deck validation`, {
+        requestId, issues: nextParsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.join('.'), code: i.code })),
+      });
+      const failure = slidesFailure(502, 'INVALID_AI_RESPONSE', 'The revised slide did not match its layout. Please try again.', requestId);
+      return ctx.send(failure.status, failure.body, failure.code);
+    }
+    return ctx.send(200, { slide: nextParsed.data.slides[index], requestId });
+  }
 }));
 
 // DELETE /api/resources/:id — remove an owned resource.

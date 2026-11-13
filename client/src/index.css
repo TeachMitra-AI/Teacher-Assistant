@@ -7507,6 +7507,308 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
    control sits in the empty middle of the app header instead of over it. */
 .home-tour-stage--mobile .home-tour-toggle { top: 0.6rem; right: auto; bottom: auto; left: 50%; margin-left: -17px; opacity: 1; }
 
+/* ---- Teaching Slides (docs/features/teaching-slides/README.md) -------------------------------------------------
+   A slide is laid out on a fixed 1920x1080 canvas (SlideView.tsx) and scaled into .slide-frame with a transform, so
+   sizes below are in canvas pixels. Body text never goes below 28px at 1080p (§6.5). Slide themes are projector themes
+   with their own fixed colours, independent of the app's light/dark mode; the controls around them use app tokens. */
+.slide-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: #000;
+}
+.slide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  box-sizing: border-box;
+  padding: 90px 120px;
+  display: flex;
+  flex-direction: column;
+  /* --slide-fit (SlideView useTextFit) shrinks text that would overflow; every size below is relative to this one. */
+  gap: calc(36px * var(--slide-fit, 1));
+  font-family: 'Noto Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+  font-size: calc(44px * var(--slide-fit, 1));
+  line-height: 1.35;
+  overflow: hidden;
+}
+.slide-theme-classic_cream { background: #fbf6e9; color: #2b2622; --slide-accent: #b45309; --slide-soft: #f1e6cc; }
+.slide-theme-dark_blue { background: #0f2747; color: #ffffff; --slide-accent: #ffd166; --slide-soft: #1b3a63; }
+.slide-theme-high_contrast { background: #000000; color: #ffffff; --slide-accent: #ffff00; --slide-soft: #222222; }
+.slide h1, .slide h2, .slide h3, .slide p, .slide ul, .slide ol { margin: 0; }
+.slide-heading { font-size: 1.545em; line-height: 1.15; font-weight: 700; color: var(--slide-accent); }
+.slide-title-layout { margin: auto 0; display: flex; flex-direction: column; gap: 0.9em; }
+.slide-heading-hero { font-size: 2.364em; }
+.slide-subtitle { font-size: 1.182em; opacity: 0.85; }
+.slide-text { font-size: 1em; }
+.slide-bullets { padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; }
+.slide-bullets li::marker { color: var(--slide-accent); }
+.slide-example-box { background: var(--slide-soft); border-left: 12px solid var(--slide-accent); padding: 28px 36px; border-radius: 12px; }
+.slide-columns { display: flex; gap: 60px; flex: 1; min-height: 0; }
+.slide-column-text { flex: 1; display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+/* The diagram views are sized for the app (rem units); zoom brings them up to canvas scale. */
+.slide-diagram { flex: 1.2; min-width: 0; background: #ffffff; color: #1f2430; border-radius: 16px; padding: 16px; overflow: hidden; zoom: 2.2; }
+.slide-diagram-loading { width: 100%; height: 100%; }
+.slide-question { display: flex; flex-direction: column; gap: 0.68em; }
+.slide-question-prompt { font-size: 1.182em; font-weight: 600; }
+.slide-options { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; }
+.slide-options li { display: flex; gap: 20px; align-items: baseline; }
+.slide-option-letter { font-weight: 700; color: var(--slide-accent); min-width: 1.2em; }
+.slide-answer { background: var(--slide-soft); padding: 24px 32px; border-radius: 12px; font-size: 1.045em; }
+.slide-answer-label { font-weight: 700; color: var(--slide-accent); }
+
+/* Deck viewer */
+.deck-viewer { display: flex; flex-direction: column; gap: 0.85rem; outline: none; }
+.deck-viewer:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; border-radius: var(--radius-sm); }
+.deck-viewer-controls { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.deck-viewer-controls .btn-outline { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.deck-viewer-counter { font-variant-numeric: tabular-nums; color: var(--text-muted); min-width: 4.5em; text-align: center; }
+.deck-viewer-reveal { margin-left: auto; }
+.deck-viewer-notes { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; }
+.deck-viewer-notes-label { display: block; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 0.25rem; }
+.deck-viewer-notes p { margin: 0; }
+.deck-viewer-strip { list-style: none; margin: 0; padding: 0 0 0.25rem; display: flex; gap: 0.5rem; overflow-x: auto; }
+.deck-viewer-thumb { position: relative; width: 132px; flex: none; padding: 0; border: 2px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.deck-viewer-thumb.active { border-color: var(--orange); }
+.deck-viewer-thumb:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.deck-viewer-thumb-number { position: absolute; bottom: 4px; left: 6px; font-size: 0.7rem; font-weight: 700; background: rgba(0, 0, 0, 0.6); color: #fff; border-radius: 4px; padding: 0 4px; }
+.slide-frame-thumb { border-radius: 6px; }
+
+/* Library card thumbnail */
+.library-card-thumb { display: block; width: 100%; max-width: 280px; }
+
+/* Generator <-> Teaching Slides switch and the generation page */
+.generator-mode-switch { display: inline-flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 1rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.generator-mode-link { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 8px; color: var(--text-muted); text-decoration: none; font-weight: 600; font-size: 0.9rem; min-height: 40px; }
+.generator-mode-link:hover { color: var(--text); }
+.generator-mode-link.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.slides-hint { color: var(--text-muted); font-size: 0.9rem; }
+.slides-include-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem 1rem; }
+.slides-include-option { display: flex; align-items: center; gap: 0.5rem; min-height: 40px; }
+.slides-include-option input { width: 18px; height: 18px; }
+.slides-generate-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.slides-result { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+/* The editor stays mounted while a new deck is generated (so edits survive a cancel); `display: flex` would undo `hidden`. */
+.slides-result[hidden] { display: none; }
+.slides-save-row { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
+.slides-title-field { flex: 1; min-width: 220px; }
+@media (max-width: 640px) {
+  /* A deck page has Duplicate + Delete beside the title; on a phone that squeezed the title into a narrow column, so the
+     actions wrap below it (deck pages only; other resource types are unchanged). Found in browser testing at 390px. */
+  .resource-doc-header-deck { flex-wrap: wrap; }
+  .resource-doc-header-deck .resource-doc-heading { flex: 1 1 100%; }
+  /* With Present (Slice 5a) the four actions are ~383px; on a 360–390px phone the row pushed Delete off-screen (manual
+     test 2026-11-13). Let it wrap instead, so Duplicate / Delete move to a second line. */
+  .resource-doc-header-deck .resource-doc-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
+  /* Touch targets of at least 44px (plan §4.2): Present / Edit were 38px and Delete 40px on a phone. */
+  .resource-doc-header-deck .resource-doc-actions > button { min-height: 44px; min-width: 44px; }
+  .deck-viewer-thumb { width: 104px; }
+  .deck-viewer-reveal { margin-left: 0; }
+  .slides-save-row > .btn-primary, .slides-save-row > .btn-outline { flex: 1; }
+}
+
+/* Teaching Slides editor (Slice 4a, docs/features/teaching-slides/README.md §6.4, §6.6). Three panes above 900px; a
+   top filmstrip with the panel below at 641-900px; at 640px and below no canvas: the filmstrip becomes a vertical list
+   of slide cards and the form edits the selected one. */
+.slide-editor { display: grid; grid-template-columns: 190px minmax(0, 1fr) 340px; gap: 1rem; align-items: start; outline: none; }
+.slide-editor-toolbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.slide-editor-toolbar .btn-outline { min-height: 44px; display: inline-flex; align-items: center; gap: 0.4rem; }
+.slide-editor-toolbar label { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; }
+.slide-editor-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; max-height: 75vh; overflow-y: auto; }
+.slide-editor-item { display: flex; flex-direction: column; gap: 0.3rem; }
+.slide-editor-thumb { position: relative; width: 100%; padding: 0; border: 2px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.slide-editor-thumb.active { border-color: var(--orange); }
+.slide-editor-thumb:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.slide-editor-item-title { display: none; }
+/* 2 × 2, sized to the slide: four 44px buttons in a row (188px) overflowed the 175px side strip and the 150px tablet
+   item, so Delete was clipped (desktop) or sat under the next slide's Move up (tablet). */
+.slide-editor-item-actions { display: grid; grid-template-columns: repeat(2, minmax(44px, 1fr)); gap: 0.25rem; }
+.slide-editor-item-actions .icon-btn { min-width: 44px; min-height: 44px; width: 100%; }
+.slide-editor-canvas { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.slide-editor-panel { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; }
+.slide-editor-panel textarea { resize: vertical; }
+.slide-editor-list { display: flex; flex-direction: column; gap: 0.4rem; }
+.slide-editor-list-row { display: flex; gap: 0.4rem; align-items: center; }
+.slide-editor-list-row input { flex: 1; min-width: 0; }
+.slide-editor-list-row .icon-btn { min-width: 44px; min-height: 44px; }
+.slide-editor-add { align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; gap: 0.35rem; }
+.slide-editor-issues { margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.6rem; border-radius: var(--radius-sm); background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.3); color: #b91c1c; font-size: 0.9rem; }
+.slide-editor-note { color: var(--text-muted); font-size: 0.85rem; margin: 0; }
+@media (max-width: 900px) {
+  .slide-editor { grid-template-columns: minmax(0, 1fr); }
+  .slide-editor-strip { flex-direction: row; overflow-x: auto; max-height: none; padding-bottom: 0.25rem; }
+  .slide-editor-item { width: 150px; flex: none; }
+}
+@media (max-width: 640px) {
+  .slide-editor-canvas { display: none; }
+  .slide-editor-strip { flex-direction: column; overflow-x: visible; }
+  .slide-editor-item { width: 100%; flex-direction: row; align-items: center; gap: 0.5rem; }
+  .slide-editor-thumb { width: 120px; flex: none; }
+  .slide-editor-item-title { display: block; flex: 1; min-width: 0; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A phone row has room for all four in one line beside the thumbnail. */
+  .slide-editor-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  .slide-editor-item-actions .icon-btn { width: auto; }
+  .slide-editor-toolbar label { margin-left: 0; }
+}
+
+/* Per-slide AI assist (Slice 4b): the panel's "AI help" group and the preview dialog (built on .ai-preview*). Current
+   and suggested slides side by side above 640px, stacked below. */
+.slide-assist-group { display: flex; flex-direction: column; gap: 0.4rem; }
+.slide-assist-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.slide-assist-buttons .btn-outline { min-height: 44px; display: inline-flex; align-items: center; gap: 0.4rem; }
+.slide-assist { max-width: 960px; overflow-y: auto; }
+.slide-assist:focus { outline: none; }
+.slide-assist-status { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; color: var(--text-muted); }
+.slide-assist-warning { color: var(--orange); }
+.slide-assist-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.slide-assist-side { margin: 0; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.slide-assist .ai-preview-actions .btn-text, .slide-assist .ai-preview-actions .btn-primary { min-height: 44px; }
+@media (max-width: 640px) {
+  .slide-assist-overlay { padding: 0.75rem; }
+  .slide-assist { padding: 1rem; }
+  .slide-assist-compare { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Present mode (Teaching Slides Slice 5a, PresentMode.tsx). A fixed full-viewport overlay that is also the fullscreen
+   element; the slide is letterboxed 16:9 on black. Above the app's dialogs and toasts while presenting. */
+.present-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+  outline: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.present-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* The presenter's own swipe and tap handling replaces the browser's panning and double-tap zoom here. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+/* The height available is the viewport minus the overlay's top/bottom safe-area padding (P5a-5). The insets are 0 unless
+   the page opts in with `viewport-fit=cover`, which index.html doesn't, so today this equals the plain viewport height
+   (per the CSS spec; not checked on a device). */
+.present-slide { width: min(100%, calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9)); }
+@supports (height: 100dvh) {
+  .present-slide { width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9)); }
+}
+.present-slide .slide-frame { border: 0; border-radius: 0; }
+.present-black { position: absolute; inset: 0; background: #000; }
+
+.present-btn {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.present-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.present-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.present-btn:disabled { opacity: 0.4; cursor: default; }
+
+.present-controls {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 2rem);
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 0.5rem;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.72);
+  transition: opacity 0.2s ease;
+}
+.present-controls-hidden { opacity: 0; pointer-events: none; }
+.present-controls-hidden:focus-within { opacity: 1; pointer-events: auto; }
+.present-counter { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; font-weight: 600; }
+.present-jump {
+  position: absolute;
+  top: calc(1rem + env(safe-area-inset-top));
+  right: calc(1rem + env(safe-area-inset-right));
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.8);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.present-hint {
+  position: absolute;
+  top: calc(1rem + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: calc(100% - 2rem);
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.present-grid {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 1.5rem;
+  background: rgba(0, 0, 0, 0.94);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.present-grid-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+.present-grid-thumb { position: relative; width: 100%; padding: 0; border: 3px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.present-grid-thumb.active { border-color: var(--orange); }
+.present-grid-thumb:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.present-grid-number { position: absolute; bottom: 6px; left: 8px; font-size: 0.85rem; font-weight: 700; background: rgba(0, 0, 0, 0.7); color: #fff; border-radius: 4px; padding: 0 6px; }
+.present-grid-close { align-self: center; }
+
+/* Teacher view: a phone held upright (§4.3). Scrolls like a page; big text and a big Next. */
+.present-overlay-teacher { overflow-y: auto; background: #111418; }
+.present-teacher { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; min-height: 100%; box-sizing: border-box; }
+.present-teacher-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.present-teacher-title { margin: 0; font-size: 1.35rem; line-height: 1.3; }
+.present-teacher-section { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.85rem 1rem; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.07); }
+.present-teacher-label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #ffd166; }
+.present-teacher-prompt { margin: 0; font-size: 1.2rem; font-weight: 600; }
+.present-teacher-options { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; }
+.present-teacher-answer { margin: 0; font-size: 1.1rem; }
+.present-teacher-notes { margin: 0; font-size: 1.25rem; line-height: 1.5; }
+.present-teacher-nav { margin-top: auto; display: grid; grid-template-columns: 1fr 2fr; gap: 0.75rem; }
+.present-teacher-step { min-height: 64px; font-size: 1.1rem; }
+.present-teacher-next { background: var(--orange); border-color: var(--orange); }
+.present-teacher-next:hover { background: var(--orange); }
+
+@media (prefers-reduced-motion: reduce) {
+  .present-controls { transition: none; }
+}
+
 /* ---- Viewer navigation (AttachmentPreviewModal): previous/next, "n of N", clickable sent chips ---- */
 .attachment-modal-count { flex-shrink: 0; font-size: 0.8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .attachment-modal-body--nav { position: relative; }
@@ -7547,3 +7849,52 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
   cursor: zoom-in;
 }
 .attachment-chip-open:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 4px; }
+
+/* ---- Teaching Slides print / Save as PDF (Slice 5b, README §8.7, D24) ------------------------------------------------
+   DeckPrintView portals .slides-print to <body>. On screen it sits offscreen at its print width, so SlideView's measured
+   scale already matches paper. On paper, body.slides-printing hides everything else and each slide gets its own
+   landscape page through a NAMED page, so the app-wide `@page { size: A4 }` (ResourceWorkspace's print) is untouched.
+   Print-safe colours: every theme prints dark text on white, because browsers leave out backgrounds by default. */
+.resource-offline-note,
+.resource-print-hint { font-size: 0.88rem; color: var(--text-muted); margin: 0 0 1rem; }
+.slides-print {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  width: 277mm; /* A4 landscape (297mm) minus the 10mm page margins */
+  visibility: hidden;
+  pointer-events: none;
+}
+.slides-print .slide-frame { border: 1px solid #999999; border-radius: 0; background: #ffffff; }
+.slides-print .slide,
+.slides-print .slide-theme-classic_cream,
+.slides-print .slide-theme-dark_blue,
+.slides-print .slide-theme-high_contrast {
+  background: #ffffff;
+  color: #111111;
+  --slide-accent: #7c2d12;
+  --slide-soft: #ffffff;
+}
+.slides-print .slide-answer,
+.slides-print .slide-example-box { border: 2px solid #7c2d12; }
+
+@page slides-print { size: A4 landscape; margin: 10mm; }
+
+@media print {
+  body.slides-printing > :not(.slides-print) { display: none !important; }
+  body.slides-printing .slides-print {
+    position: static;
+    left: auto;
+    visibility: visible;
+  }
+  .slides-print-page {
+    page: slides-print;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .slides-print-page:last-child { break-after: auto; }
+  /* S5b-2: a transform shrinks the 1920x1080 canvas only visually; its layout box stays 1080px tall, taller than the
+     ~718px printable height, so Chrome split it across pages and dropped part of the slide. On paper only, lay it out
+     at its printed size with zoom, using the scale SlideView measured (the sheet is 277mm wide on screen and paper). */
+  .slides-print .slide { transform: none !important; zoom: var(--slide-scale, 1); }
+}

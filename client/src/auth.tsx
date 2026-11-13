@@ -12,6 +12,7 @@ import {
 } from './api';
 import { shouldResyncAuthOnStorageEvent } from './lib/authStorageSync';
 import { getGrantedPosition } from './lib/geolocation';
+import { clearDeckCopies } from './lib/slidesOfflineCache';
 import type {
   AuthOutcome,
   AuthResponse,
@@ -97,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (err instanceof ApiError && err.status === 401 && isCurrent()) {
         setUser(null);
         setFeatureFlags(null);
+        // The session is gone, so Teaching Slides' offline deck copies go with it (G10), as on logout.
+        clearDeckCopies().catch(() => {});
       }
     } finally {
       if (isCurrent()) setLoading(false);
@@ -115,6 +118,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     function onSessionEnded() {
       setUser(null);
       setFeatureFlags(null);
+      // A server-ended session (expired, revoked, suspended) takes the offline deck copies with it, as logout does (G10).
+      // Fires on every signed-out load too; clearing deletes the database, so that creates nothing.
+      clearDeckCopies().catch(() => {});
     }
     window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
     return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
@@ -214,6 +220,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setFeatureFlags(null);
     signalSessionChange();
+    // Teaching Slides' offline deck copies are the teacher's own data, so they go with the session (G10). Best-effort, like
+    // the revoke below: local state is already cleared.
+    clearDeckCopies().catch(() => {});
     // The server revokes the session and clears the refresh cookie. Local state is already cleared, so a failure here is harmless.
     api('/auth/logout', { method: 'POST', body: {}, auth: false }).catch(() => {});
   }, []);

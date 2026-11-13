@@ -3,7 +3,7 @@ import {
   NotebookPen, Target, Lightbulb, ClipboardCheck,
   LayoutDashboard, ShieldCheck, FileText, LifeBuoy,
   MessageCircle, Library, PencilRuler, Sparkles,
-  Megaphone, BookOpenCheck, ClipboardList, FileBarChart, Settings2, BellRing,
+  Megaphone, BookOpenCheck, ClipboardList, FileBarChart, Settings2, BellRing, Presentation,
 } from 'lucide-react';
 import type { Role, ResponseStyle, ResourceType, NotificationType } from './types';
 import { normalizeApiBase } from './lib/apiBase';
@@ -130,7 +130,21 @@ export const RESOURCE_TYPE_META: Record<ResourceType, { label: string; icon: Luc
   assessment: { label: 'Assessment', icon: ClipboardCheck },
   explanation: { label: 'Explanation', icon: Lightbulb },
   general: { label: 'General Resource', icon: FileText },
+  // Teaching Slides. Deliberately not in RESOURCE_TYPES below (the Save picker and the Workspace's type select): decks
+  // are created by the slides generator only. The Library filter uses LIBRARY_FILTER_TYPES instead.
+  slides: { label: 'Slides', icon: Presentation },
 };
+
+/**
+ * The label and icon for a saved resource's type, falling back to "General Resource" for a type this build doesn't
+ * know. A newer server can return a type an older cached PWA has never heard of; indexing RESOURCE_TYPE_META directly
+ * would then throw and blank the Library.
+ */
+export function resourceTypeMeta(type: string): { label: string; icon: LucideIcon } {
+  return Object.prototype.hasOwnProperty.call(RESOURCE_TYPE_META, type)
+    ? RESOURCE_TYPE_META[type as ResourceType]
+    : RESOURCE_TYPE_META.general;
+}
 
 export const RESOURCE_TYPES: ResourceType[] = [
   'lesson_plan',
@@ -139,6 +153,15 @@ export const RESOURCE_TYPES: ResourceType[] = [
   'explanation',
   'general',
 ];
+
+// ---- Teaching Slides ---- (docs/features/teaching-slides/README.md)
+// Client-side gate; when false the Generator's "Teaching Slides" choice, the /slides/new route and the Library's Slides
+// filter aren't rendered. Saved decks still open in the deck viewer either way. Not the kill switch: the server's
+// SLIDES_ENABLED is (every slides route returns 503 SLIDES_DISABLED).
+export const SLIDES_ENABLED = import.meta.env.VITE_SLIDES_ENABLED === 'true';
+
+// The Library's type filter chips: the saveable types, plus Slides when the feature is on.
+export const LIBRARY_FILTER_TYPES: ResourceType[] = SLIDES_ENABLED ? [...RESOURCE_TYPES, 'slides'] : RESOURCE_TYPES;
 
 // --- Quiz / Worksheet Generator options ---
 // Picker lists (value + label/hint). Values must match the server's vocabularies in

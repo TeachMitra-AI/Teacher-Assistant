@@ -6,7 +6,7 @@
 // string (no app stylesheet, no React) rather than a DOM node inside the app.
 import { formatResponseHtml } from './formatHtml';
 import { splitAnswerKey, stripAssessmentPreamble } from './assessment';
-import { LANGUAGES, RESOURCE_TYPE_META } from '../config';
+import { LANGUAGES, resourceTypeMeta } from '../config';
 import { KATEX_EMBEDDED_CSS } from './katexEmbeddedCss';
 import type { ExamPaperMeta, ResourceType } from '../types';
 
@@ -108,7 +108,7 @@ export function buildResourcePdfHtml(input: ResourcePdfInput): string {
 
   const languageLabel = LANGUAGES.find((l) => l.value === language)?.label ?? language;
   const metaLine = [
-    RESOURCE_TYPE_META[type].label,
+    resourceTypeMeta(type).label,
     grade && `Grade: ${grade}`,
     subject && `Subject: ${subject}`,
     `Language: ${languageLabel}`,

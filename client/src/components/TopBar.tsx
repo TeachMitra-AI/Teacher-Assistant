@@ -7,6 +7,9 @@ import { ADMIN_ROLES, NOTIFICATIONS_ENABLED, CLASSROOM_MANAGEMENT_ENABLED, TEACH
 import ProfileMenu from './ProfileMenu';
 import NotificationBell from './Notifications';
 
+// The Generator item also covers Teaching Slides' pages (same rule in BottomNav.tsx).
+const isGeneratorPath = (path: string) => path.startsWith('/generator') || path.startsWith('/slides');
+
 interface TopBarProps {
   preferences: ReturnType<typeof usePreferences>;
   // Coach page only. Branding, search and collapse live in Sidebar's header; this stays for one case: opening the mobile
@@ -99,10 +102,11 @@ export default function TopBar({
                 Attendance
               </Link>
             )}
+            {/* Teaching Slides (/slides/*) is part of the Generator (README D7), so it keeps Generator highlighted. */}
             <Link
               to="/generator"
-              className={`nav-link${location.pathname.startsWith('/generator') ? ' active' : ''}`}
-              aria-current={location.pathname.startsWith('/generator') ? 'page' : undefined}
+              className={`nav-link${isGeneratorPath(location.pathname) ? ' active' : ''}`}
+              aria-current={isGeneratorPath(location.pathname) ? 'page' : undefined}
             >
               Generator
             </Link>

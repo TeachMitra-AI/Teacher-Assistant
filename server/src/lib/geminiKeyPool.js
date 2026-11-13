@@ -37,27 +37,35 @@ class GeminiKeyPool {
     return this.state.get(key).cooldownUntil <= this.now();
   }
 
-  hasAvailableKey() {
-    return this.keys.some((key) => this.isAvailable(key));
+  /**
+   * @param {(key: string) => boolean} [accept] optional filter (e.g. "this key has the model"); keys it rejects are
+   *   ignored. Omitted, every key counts, as before.
+   */
+  hasAvailableKey(accept) {
+    return this.keys.some((key) => this.isAvailable(key) && (!accept || accept(key)));
   }
 
   /**
    * Returns the next usable key, round-robin from where the last call left off, skipping keys still cooling down.
    * If all are cooling down it returns whichever recovers soonest; gemini.js's backoff is the backstop.
+   * With `accept`, only keys it accepts are considered, in both steps, so a key that is rate-limited but acceptable
+   * is preferred over an available one that isn't. Returns null when no key is accepted at all.
+   * @param {(key: string) => boolean} [accept]
    */
-  getKey() {
+  getKey(accept) {
     const n = this.keys.length;
     for (let i = 0; i < n; i++) {
       const idx = (this.cursor + i) % n;
       const key = this.keys[idx];
-      if (this.isAvailable(key)) {
+      if (this.isAvailable(key) && (!accept || accept(key))) {
         this.cursor = (idx + 1) % n;
         return key;
       }
     }
-    let soonest = this.keys[0];
+    let soonest = null;
     for (const key of this.keys) {
-      if (this.state.get(key).cooldownUntil < this.state.get(soonest).cooldownUntil) soonest = key;
+      if (accept && !accept(key)) continue;
+      if (soonest === null || this.state.get(key).cooldownUntil < this.state.get(soonest).cooldownUntil) soonest = key;
     }
     return soonest;
   }
@@ -88,10 +96,16 @@ class GeminiKeyPool {
     if (state) state.cooldownUntil = 0;
   }
 
-  /** Timestamp (ms) when the soonest-recovering key is available; now() if one is already free. */
-  nextAvailableAt() {
-    if (this.hasAvailableKey()) return this.now();
-    return Math.min(...this.keys.map((key) => this.state.get(key).cooldownUntil));
+  /**
+   * Timestamp (ms) when the soonest-recovering key is available; now() if one is already free. With `accept`, only
+   * accepted keys count (an acceptable key that is rate-limited, not a free one that can't serve the request).
+   * @param {(key: string) => boolean} [accept]
+   */
+  nextAvailableAt(accept) {
+    if (this.hasAvailableKey(accept)) return this.now();
+    const candidates = accept ? this.keys.filter(accept) : this.keys;
+    if (candidates.length === 0) return this.now();
+    return Math.min(...candidates.map((key) => this.state.get(key).cooldownUntil));
   }
 
   /** Redacted status snapshot for logs/debugging — never the raw key. */

@@ -14,7 +14,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { spacing } from '../../theme/tokens';
 import { getResource, deleteResource } from '../../api/resources';
 import { ApiError } from '../../api/client';
-import { RESOURCE_TYPE_META } from '../../config';
+import { resourceTypeMeta } from '../../config';
 import { MarkdownText } from '../coach/MarkdownText';
 import { ExamHeaderView } from './ExamHeaderView';
 import { parseExamMeta } from '../../lib/examMeta';
@@ -127,7 +127,7 @@ export function ResourceViewScreen({ route, navigation }: Props) {
     }
   }
 
-  const TypeIcon = resource ? RESOURCE_TYPE_META[resource.type].icon : null;
+  const TypeIcon = resource ? resourceTypeMeta(resource.type).icon : null;
   const isAssessment = resource?.type === 'assessment';
   const examMeta = resource && isAssessment ? parseExamMeta(resource.structured) : {};
   const bodyContent = resource ? (isAssessment ? stripAssessmentPreamble(resource.content || '') : resource.content || '') : '';
@@ -154,7 +154,7 @@ export function ResourceViewScreen({ route, navigation }: Props) {
               {TypeIcon && (
                 <View style={styles.typeRow}>
                   <TypeIcon size={14} color={colors.orange} />
-                  <ThemedText variant="muted" style={styles.typeLabel}>{RESOURCE_TYPE_META[resource.type].label}</ThemedText>
+                  <ThemedText variant="muted" style={styles.typeLabel}>{resourceTypeMeta(resource.type).label}</ThemedText>
                 </View>
               )}
               <ThemedText variant="title" style={styles.title}>{resource.title}</ThemedText>
@@ -192,11 +192,15 @@ export function ResourceViewScreen({ route, navigation }: Props) {
               <Trash2 size={18} color={colors.text} />
               <ThemedText style={styles.toolbarLabel}>Delete</ThemedText>
             </Pressable>
-            <Button
-              title="Edit"
-              onPress={() => navigation.navigate('ResourceEdit', { resourceId: resource.id })}
-              style={styles.editBtn}
-            />
+            {/* A slide deck is edited through its slides, which this text editor can't do (the server rejects a
+                text-only save of a deck). Decks are made and edited on the web for now. */}
+            {resource.type !== 'slides' && (
+              <Button
+                title="Edit"
+                onPress={() => navigation.navigate('ResourceEdit', { resourceId: resource.id })}
+                style={styles.editBtn}
+              />
+            )}
           </View>
         </>
       )}

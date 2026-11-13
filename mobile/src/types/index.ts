@@ -379,7 +379,8 @@ export type ResourceType =
   | 'classroom_activity'
   | 'assessment'
   | 'explanation'
-  | 'general';
+  | 'general'
+  | 'slides';
 
 // Admin Support Inbox (Phase 2) — mirrors the server DTOs in
 // routes/adminSupport.js. `context` is parsed server-side before it reaches

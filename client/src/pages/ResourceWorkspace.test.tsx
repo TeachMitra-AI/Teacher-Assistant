@@ -27,6 +27,13 @@ afterAll(() => {
 
 vi.mock('../components/TopBar', () => ({ default: () => null }));
 
+// Teaching Slides flag, pinned per test (not read from the ambient client/.env) for the deck redirect (R4).
+const flags = vi.hoisted(() => ({ slides: true }));
+vi.mock('../config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../config')>();
+  return { ...actual, get SLIDES_ENABLED() { return flags.slides; } };
+});
+
 vi.mock('../auth', () => ({
   useAuth: () => ({
     user: {
@@ -54,6 +61,8 @@ function renderWorkspace(id = 'r1', initialEntries = [`/library/${id}/edit`]) {
       { path: '/library/:id/edit', element: <ResourceWorkspace preferences={{} as never} /> },
       { path: '/generator', element: <p>Generator page</p> },
       { path: '/library', element: <p>Library page</p> },
+      { path: '/library/:id', element: <p>Deck view page</p> },
+      { path: '/slides/:id/edit', element: <p>Deck editor page</p> },
     ],
     { initialEntries, initialIndex: initialEntries.length - 1 }
   );
@@ -102,6 +111,34 @@ function legacyResource(overrides: Partial<LibraryResource> = {}): LibraryResour
 
 beforeEach(() => {
   showToast.mockClear();
+  flags.slides = true;
+});
+
+// R4: a slide deck is never opened in the Markdown workspace (typing /library/:id/edit used to do that).
+describe('ResourceWorkspace — slide decks', () => {
+  function deck(): LibraryResource {
+    return {
+      id: 'd1', type: 'slides', title: 'Plants deck', grade: 'Class 7', subject: 'Science', language: 'en',
+      content: '# Plants', structured: '{"version":1}', sourceQueryId: null,
+      createdAt: '2026-11-12T00:00:00Z', updatedAt: '2026-11-12T00:00:00Z',
+    } as unknown as LibraryResource;
+  }
+
+  test('with Teaching Slides on, a deck redirects to the deck editor', async () => {
+    mockedResources.getResource.mockResolvedValue(deck());
+    const { router } = renderWorkspace('d1');
+    expect(await screen.findByText('Deck editor page')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/slides/d1/edit');
+    expect(screen.queryByLabelText('Resource content')).not.toBeInTheDocument();
+  });
+
+  test('with Teaching Slides off, a deck opens read-only instead', async () => {
+    flags.slides = false;
+    mockedResources.getResource.mockResolvedValue(deck());
+    const { router } = renderWorkspace('d1');
+    expect(await screen.findByText('Deck view page')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/library/d1');
+  });
 });
 
 describe('ResourceWorkspace — structured resource (schemaVersion 2)', () => {

@@ -1,5 +1,6 @@
 // Maps a GeminiService failure to this API's error contract: { error, code, requestId, retryAt? }. Only
-// `error.status`/`code`/`name`/`retryAt` are read, so upstream details (bodies, stack traces, key internals) never leak.
+// `error.status`/`code`/`name`/`retryAt` (and Google's enum-like `googleReason`) are read, so upstream details (bodies,
+// stack traces, key internals) never leak.
 // Callers pass their own wording for SAFETY_BLOCKED and the generic UPSTREAM_UNAVAILABLE (coach answer, generated
 // resource and attachment failure read differently); the rest of the mapping is shared.
 function sendAiError(res, error, requestId, messages) {
@@ -29,7 +30,9 @@ function sendAiError(res, error, requestId, messages) {
     if (typeof error.retryAt === 'number') body.retryAt = new Date(error.retryAt).toISOString();
     return res.status(429).json(body);
   }
-  if (error.status === 401 || error.status === 403) {
+  // A 400 with Google's reason API_KEY_INVALID is a bad or revoked key (gemini.js treats it as an auth failure and
+  // rotates), so when every key is bad it reads as one, not as a generic outage.
+  if (error.status === 401 || error.status === 403 || (error.status === 400 && error.googleReason === 'API_KEY_INVALID')) {
     // Do not leak configuration details to the client.
     return res.status(502).json({ error: 'Upstream authentication error. Please contact the administrator.', code: 'UPSTREAM_AUTH', requestId });
   }

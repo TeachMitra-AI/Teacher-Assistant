@@ -21,7 +21,7 @@ import RootErrorScreen from './components/RootErrorScreen';
 import { RouterProvider } from './assistant/RouterProvider';
 import { usePreferences } from './hooks/usePreferences';
 import { useClassroomMode } from './hooks/useClassroomMode';
-import { ADMIN_ROLES, GOOGLE_CLIENT_ID } from './config';
+import { ADMIN_ROLES, GOOGLE_CLIENT_ID, SLIDES_ENABLED } from './config';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -52,6 +52,8 @@ const ResourceWorkspace = lazy(() => import('./pages/ResourceWorkspace'));
 const ClassroomPage = lazy(() => import('./pages/ClassroomPage'));
 const AttendancePage = lazy(() => import('./pages/AttendancePage'));
 const GeneratorPage = lazy(() => import('./pages/GeneratorPage'));
+const SlidesGeneratorPage = lazy(() => import('./pages/SlidesGeneratorPage'));
+const SlideEditorPage = lazy(() => import('./pages/SlideEditorPage'));
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -120,6 +122,9 @@ function AppRoutes() {
       <Route path="/classroom" element={<ClassroomPage preferences={preferences} />} />
       <Route path="/attendance" element={<AttendancePage preferences={preferences} />} />
       <Route path="/generator" element={<GeneratorPage preferences={preferences} />} />
+      {/* Teaching Slides (docs/features/teaching-slides/README.md). Flag off: no route, so the catch-all redirects. */}
+      {SLIDES_ENABLED && <Route path="/slides/new" element={<SlidesGeneratorPage preferences={preferences} />} />}
+      {SLIDES_ENABLED && <Route path="/slides/:id/edit" element={<SlideEditorPage preferences={preferences} />} />}
       <Route path="/settings" element={<SettingsPage preferences={preferences} />} />
       <Route path="/terms" element={<TermsOfServicePage />} />
       <Route path="/privacy" element={<PrivacyPolicyPage />} />

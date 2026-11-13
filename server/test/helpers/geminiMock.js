@@ -46,11 +46,12 @@ function toFetchResponse({ status = 200, json, text, headers }) {
 }
 
 /** Builds a realistic successful Gemini generateContent response body. */
-function geminiSuccess(text, finishReason = 'STOP') {
+function geminiSuccess(text, finishReason = 'STOP', usageMetadata) {
   return {
     status: 200,
     json: {
       candidates: [{ content: { parts: [{ text }] }, finishReason }],
+      ...(usageMetadata ? { usageMetadata } : {}),
     },
   };
 }

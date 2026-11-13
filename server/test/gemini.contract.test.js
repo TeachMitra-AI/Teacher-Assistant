@@ -347,4 +347,47 @@ describe('GeminiService.generateContent — structured output (responseSchema)',
     expect(mock).toHaveBeenCalledTimes(2);
     expect(result.text).toBe('Part one. Part two.');
   });
+
+  test('returns finishReason and numeric token usage alongside text and metrics', async () => {
+    mockGeminiFetch([
+      geminiSuccess('{"foo": "truncat', 'MAX_TOKENS', {
+        promptTokenCount: 345,
+        candidatesTokenCount: 1062,
+        thoughtsTokenCount: 5246,
+        totalTokenCount: 6653,
+        promptTokensDetails: [{ modality: 'TEXT', tokenCount: 345 }],
+      }),
+    ]);
+    const service = makeService();
+
+    const result = await service.generateContent({
+      systemInstruction: 'Return JSON.',
+      userText: '```\ntopic\n```',
+      responseSchema: sampleSchema,
+    });
+
+    expect(result.finishReason).toBe('MAX_TOKENS');
+    // Only the numeric counters are kept; nested details are dropped.
+    expect(result.usage).toEqual({
+      promptTokenCount: 345,
+      candidatesTokenCount: 1062,
+      thoughtsTokenCount: 5246,
+      totalTokenCount: 6653,
+    });
+    expect(result.metrics).toBeDefined();
+  });
+
+  test('usage is undefined when the response carries no usageMetadata', async () => {
+    mockGeminiFetch([geminiSuccess('{"foo":"bar"}')]);
+    const service = makeService();
+
+    const result = await service.generateContent({
+      systemInstruction: 'Return JSON.',
+      userText: '```\ntopic\n```',
+      responseSchema: sampleSchema,
+    });
+
+    expect(result.finishReason).toBe('STOP');
+    expect(result.usage).toBeUndefined();
+  });
 });

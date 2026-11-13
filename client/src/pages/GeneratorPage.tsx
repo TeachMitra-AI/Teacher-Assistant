@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FileQuestion, ClipboardList, Sparkles, Loader2, Pencil, Eye, Save, ArrowRight, Ticket, House, ChevronDown,
-  Camera, FileText, X, type LucideIcon,
+  Camera, FileText, X, Presentation, type LucideIcon,
 } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import ExamHeader from '../components/ExamHeader';
@@ -39,6 +39,7 @@ import {
   ASSESSMENT_FORMATS, DIFFICULTIES, QUESTION_TYPES, LANGUAGES, GRADES, SUBJECTS,
   QUESTION_COUNT_MIN, QUESTION_COUNT_MAX, QUESTION_COUNT_DEFAULT, ASSISTANT_ENABLED,
   STRUCTURED_QUESTIONS_ENABLED, SOURCE_GENERATION_ENABLED, MAX_SOURCE_FILES, MAX_SOURCE_QUESTIONS, ATTACHMENT_ACCEPT,
+  SLIDES_ENABLED,
 } from '../config';
 import { ApiError } from '../api';
 import { useRetryCountdown } from '../hooks/useRetryCountdown';
@@ -472,6 +473,18 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
       <TopBar preferences={preferences} />
 
       <main className="generator-main">
+        {/* Teaching Slides is a top-level choice here rather than a new nav tab (README D7); it lives on its own page. */}
+        {SLIDES_ENABLED && (
+          <nav className="generator-mode-switch" aria-label="What to create">
+            <span className="generator-mode-link active" aria-current="page">
+              <ClipboardList size={16} aria-hidden="true" /> Quiz &amp; Worksheet
+            </span>
+            <Link to="/slides/new" className="generator-mode-link">
+              <Presentation size={16} aria-hidden="true" /> Teaching Slides
+            </Link>
+          </nav>
+        )}
+
         <header className="generator-header">
           <h1 className="generator-title">
             <FormatIcon size={22} aria-hidden="true" /> Quiz &amp; Worksheet Generator

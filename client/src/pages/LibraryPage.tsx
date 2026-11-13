@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Trash2, Library as LibraryIcon } from 'lucide-react';
 import TopBar from '../components/TopBar';
@@ -7,7 +7,9 @@ import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { useOnboardingTip } from '../hooks/useOnboardingTip';
 import { listResources, deleteResource } from '../lib/resources';
-import { RESOURCE_TYPES, RESOURCE_TYPE_META } from '../config';
+import { parseDeck } from '../lib/slides';
+import SlideView from '../components/slides/SlideView';
+import { LIBRARY_FILTER_TYPES, RESOURCE_TYPE_META, resourceTypeMeta } from '../config';
 import { ApiError } from '../api';
 import type { LibraryResource, ResourceType } from '../types';
 
@@ -71,6 +73,14 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
 
   const isFiltering = activeType !== '' || debouncedSearch !== '';
 
+  // Each deck card's parsed deck, by resource id. Memoized on the loaded list so typing in the search box doesn't
+  // re-parse every deck and restart each thumbnail's text auto-fit (same reason as ResourceView).
+  const decks = useMemo(() => {
+    const byId = new Map<string, ReturnType<typeof parseDeck>>();
+    for (const item of items) if (item.type === 'slides') byId.set(item.id, parseDeck(item.structured));
+    return byId;
+  }, [items]);
+
   return (
     <div className="page">
       <TopBar preferences={preferences} />
@@ -108,7 +118,7 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
             >
               All
             </button>
-            {RESOURCE_TYPES.map((t) => {
+            {LIBRARY_FILTER_TYPES.map((t) => {
               const Icon = RESOURCE_TYPE_META[t].icon;
               return (
                 <button
@@ -160,19 +170,27 @@ export default function LibraryPage({ preferences }: { preferences: ReturnType<t
         {!loading && !error && items.length > 0 && (
           <ul className="library-grid">
             {items.map((item) => {
-              const Icon = RESOURCE_TYPE_META[item.type].icon;
+              const Icon = resourceTypeMeta(item.type).icon;
+              // A deck shows its first slide instead of a text snippet; one this build can't read falls back to the snippet.
+              const deck = decks.get(item.id) ?? null;
               return (
                 <li key={item.id} className="library-card">
                   <button className="library-card-main" onClick={() => navigate(`/library/${item.id}`)}>
                     <span className="library-card-type">
                       <Icon size={14} aria-hidden="true" />
-                      {RESOURCE_TYPE_META[item.type].label}
+                      {resourceTypeMeta(item.type).label}
                     </span>
+                    {deck && (
+                      <span className="library-card-thumb">
+                        <SlideView slide={deck.slides[0]} theme={deck.theme} thumbnail />
+                      </span>
+                    )}
                     <span className="library-card-title">{item.title}</span>
-                    {item.content && <span className="library-card-snippet">{snippet(item.content)}</span>}
+                    {!deck && item.content && <span className="library-card-snippet">{snippet(item.content)}</span>}
                     <span className="library-card-meta">
                       {[item.grade, item.subject].filter(Boolean).join(' · ')}
                       {(item.grade || item.subject) && ' • '}
+                      {deck && `${deck.slides.length} slides • `}
                       {formatDate(item.updatedAt)}
                     </span>
                   </button>

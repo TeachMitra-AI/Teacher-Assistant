@@ -65,12 +65,13 @@ function renderFailure(error) {
  * @param {string} args.prompt the teacher's original question
  * @param {string} args.answer the answer already produced for it
  * @param {string} args.requestId correlation id, also present in the logs
+ * @param {AbortSignal} [args.signal] optional; aborts the call when the caller's client has gone (Teaching Slides)
  * @returns {Promise<
- *   {ok: true, representation: string, data: object, metrics: object}
- *   |{ok: false, reason: string, metrics: object}
+ *   {ok: true, representation: string, data: object, metrics: object, usage?: object}
+ *   |{ok: false, reason: string, metrics: object, usage?: object}
  * >}
  */
-async function render({ gemini, representation, prompt, answer, requestId }) {
+async function render({ gemini, representation, prompt, answer, requestId, signal }) {
   if (!hasRenderer(representation)) {
     return { ok: false, reason: 'invalid_representation', metrics: {} };
   }
@@ -85,7 +86,7 @@ async function render({ gemini, representation, prompt, answer, requestId }) {
         userText: buildUserText(prompt, answer),
         responseSchema: spec.responseSchema,
       },
-      { correlationId: requestId }
+      signal ? { correlationId: requestId, signal } : { correlationId: requestId }
     );
   } catch (error) {
     return { ok: false, reason: renderFailure(error), metrics: error.metrics || {} };
@@ -100,12 +101,15 @@ async function render({ gemini, representation, prompt, answer, requestId }) {
     return { ok: false, reason: 'render_error', metrics: result.metrics || {} };
   }
 
+  // Token counts (gemini.js `usage`) only when present, so callers that compare the result shape are unaffected.
+  const usage = result.usage ? { usage: result.usage } : {};
+
   const parsed = spec.resultSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, reason: 'invalid_content', metrics: result.metrics || {} };
+    return { ok: false, reason: 'invalid_content', metrics: result.metrics || {}, ...usage };
   }
 
-  return { ok: true, representation, data: parsed.data, metrics: result.metrics || {} };
+  return { ok: true, representation, data: parsed.data, metrics: result.metrics || {}, ...usage };
 }
 
 module.exports = {

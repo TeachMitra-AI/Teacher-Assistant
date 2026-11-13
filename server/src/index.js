@@ -60,6 +60,7 @@ const {
   readAttachmentFlags,
   readLearningRepresentationFlags,
   readClassroomModeFlags,
+  readSlidesFlags,
 } = require('./lib/flags');
 const { planClassroom } = require('./lib/classroomPlan');
 const { createBudgetCounter } = require('./assistant/budget');
@@ -140,7 +141,7 @@ const GEMINI_KEY_AUTH_COOLDOWN_MS = parseIntEnv(process.env.GEMINI_KEY_AUTH_COOL
   name: 'GEMINI_KEY_AUTH_COOLDOWN_MS', defaultValue: 3600000, min: 60000, max: 86400000,
 });
 
-// One pool shared by all three GeminiService instances (coach, router, attachments), since they draw on the same
+// One pool shared by all four GeminiService instances (coach, router, attachments, slides), since they draw on the same
 // Google quota and a key rate-limited on one must be skipped by the others.
 const geminiKeyPool = new GeminiKeyPool(GEMINI_API_KEYS, {
   resetHourIst: GEMINI_KEY_RESET_HOUR_IST,
@@ -270,6 +271,37 @@ const attachmentGemini = new GeminiService({
 const attachmentFlagsAtBoot = readAttachmentFlags(process.env);
 const attachmentBudget = createBudgetCounter({ limit: attachmentFlagsAtBoot.dailyBudgetPerUser });
 
+// Teaching Slides (docs/features/teaching-slides/README.md): a fourth GeminiService instance, for the same reason as
+// attachments. Phase 0 measured 11-30 s per deck (above half the coach's 30 s per-call timeout) and up to ~6.3k
+// output + thinking tokens, so slides get their own timeouts and a 10240-token cap without raising the global ones.
+// Unset SLIDES_GEMINI_ENDPOINT falls back to GEMINI_ENDPOINT, like ATTACHMENT_GEMINI_ENDPOINT. Zero continuations:
+// the response is JSON, which gemini.js never continues.
+const SLIDES_GEMINI_ENDPOINT = process.env.SLIDES_GEMINI_ENDPOINT || GEMINI_ENDPOINT;
+
+const SLIDES_LLM_TIMEOUT_MS = parseIntEnv(process.env.SLIDES_LLM_TIMEOUT_MS, {
+  name: 'SLIDES_LLM_TIMEOUT_MS', defaultValue: 60000, min: 1000, max: 120000,
+});
+const SLIDES_LLM_TOTAL_TIMEOUT_MS = parseIntEnv(process.env.SLIDES_LLM_TOTAL_TIMEOUT_MS, {
+  name: 'SLIDES_LLM_TOTAL_TIMEOUT_MS', defaultValue: 90000, min: 5000, max: 180000,
+});
+const SLIDES_LLM_MAX_OUTPUT_TOKENS = parseIntEnv(process.env.SLIDES_LLM_MAX_OUTPUT_TOKENS, {
+  name: 'SLIDES_LLM_MAX_OUTPUT_TOKENS', defaultValue: 10240, min: 1024, max: 16384,
+});
+
+const slidesGemini = new GeminiService({
+  keyPool: geminiKeyPool,
+  endpoint: SLIDES_GEMINI_ENDPOINT,
+  timeoutMs: SLIDES_LLM_TIMEOUT_MS,
+  totalTimeoutMs: SLIDES_LLM_TOTAL_TIMEOUT_MS,
+  maxRetries: LLM_MAX_RETRIES,
+  maxCallsPerRequest: LLM_MAX_CALLS_PER_REQUEST,
+  maxContinuations: 0,
+  maxOutputTokens: SLIDES_LLM_MAX_OUTPUT_TOKENS,
+});
+
+// Per-user daily deck budget (D13), the same generic counter and per-process trade-offs as attachmentBudget.
+const slidesBudget = createBudgetCounter({ limit: readSlidesFlags(process.env).dailyBudgetPerUser });
+
 // AI Learning Representation: the same generic counter and the same per-process trade-offs (see assistant/budget.js).
 const learningRepresentationFlagsAtBoot = readLearningRepresentationFlags(process.env);
 const learningRepresentationBudget = createBudgetCounter({
@@ -302,6 +334,9 @@ app.locals.assistantBreaker = assistantBreaker;
 // Attachments, read by routes/attachments.js as req.app.locals.attachmentGemini / .attachmentBudget; injected so tests can build their own app.
 app.locals.attachmentGemini = attachmentGemini;
 app.locals.attachmentBudget = attachmentBudget;
+// Teaching Slides, read by routes/resources.js as req.app.locals.slidesGemini / .slidesBudget (injected so tests can stub them).
+app.locals.slidesGemini = slidesGemini;
+app.locals.slidesBudget = slidesBudget;
 // Read by routes/learningRepresentation.js as req.app.locals.learningRepresentationBudget. It uses the existing
 // gemini / geminiFast locals (no third instance); see the route for why.
 app.locals.learningRepresentationBudget = learningRepresentationBudget;
@@ -911,6 +946,17 @@ app.use('/api/resources/generate', generateLimiter);
 // Snap-to-Lesson sends image/PDF tokens like a Coach attachment, so it shares that bucket. Mounted on its own exact path:
 // the '/api/resources/generate' prefix above doesn't match a hyphenated sibling.
 app.use('/api/resources/generate-from-source', attachmentLimiter);
+// Teaching Slides: its own bucket from the same factory (same ceiling, separate counter), on its exact paths for the
+// same reason as above. Deck generation and per-slide assist share it; the textbook-pages route sends image/PDF
+// tokens like Snap-to-Lesson, so it shares the attachment bucket instead.
+const slidesLimiter = createGenerateLimiter({
+  env: process.env,
+  isProduction,
+  windowMinutes: parseInt(RATE_LIMIT_WINDOW_MINUTES, 10),
+});
+app.use('/api/resources/generate-slides', slidesLimiter);
+app.use('/api/resources/slides/assist', slidesLimiter);
+app.use('/api/resources/generate-slides-from-source', attachmentLimiter);
 app.use('/api', resourcesRouter);
 app.use('/api/admin', adminRouter);
 // Admin Support Inbox. No dedicated rate limiter, like the other /api/admin/* routes: authRequired and requireRole('super_admin') gate it.
@@ -992,6 +1038,15 @@ app.use((err, req, res, _next) => {
     console.warn('Malformed JSON body:', { method: req.method, path: req.path });
     if (res.headersSent) return;
     return res.status(400).json({ error: 'The request body was not valid JSON.' });
+  }
+
+  // A body over the JSON limit (16kb, or 64kb for /api/resources) is also the client's: body-parser raises a 413 with
+  // type 'entity.too.large', which used to become a bare 500 "Something went wrong" (B9: a large Hindi slide deck).
+  // Logged by shape only (sizes, never content), like the branch above.
+  if (err && err.type === 'entity.too.large') {
+    console.warn('Request body too large:', { method: req.method, path: req.path, limit: err.limit, length: err.length });
+    if (res.headersSent) return;
+    return res.status(413).json({ error: 'This is too large to send. Please shorten it and try again.', code: 'PAYLOAD_TOO_LARGE' });
   }
 
   console.error('Unhandled request error:', {

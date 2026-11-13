@@ -428,6 +428,39 @@ function readSourceGenerationFlags(env, { warn = console.warn } = {}) {
   };
 }
 
+// Teaching Slides (docs/features/teaching-slides/README.md): POST /api/resources/generate-slides and creating a
+// `slides` resource. SLIDES_ENABLED is the kill switch and a spend control; the daily budget bounds decks per teacher
+// (D13). The budget size is read once at boot (index.js), `enabled` on every request.
+
+const SLIDES_FLAG_DEFAULTS = Object.freeze({
+  enabled: false,
+  dailyBudgetPerUser: 20,
+});
+const SLIDES_BUDGET_BOUNDS = Object.freeze({ min: 1, max: 100000 });
+
+/**
+ * Read the Teaching Slides feature's global flags from an environment object.
+ * @param {Record<string, string|undefined>} env
+ * @param {{warn?: (msg: string) => void}} [opts]
+ * @returns {{enabled: boolean, dailyBudgetPerUser: number}}
+ */
+function readSlidesFlags(env, { warn = console.warn } = {}) {
+  return {
+    enabled: parseBoolEnv(env.SLIDES_ENABLED, {
+      name: 'SLIDES_ENABLED',
+      defaultValue: SLIDES_FLAG_DEFAULTS.enabled,
+      warn,
+    }),
+    dailyBudgetPerUser: parseIntEnv(env.SLIDES_DAILY_BUDGET_PER_USER, {
+      name: 'SLIDES_DAILY_BUDGET_PER_USER',
+      defaultValue: SLIDES_FLAG_DEFAULTS.dailyBudgetPerUser,
+      min: SLIDES_BUDGET_BOUNDS.min,
+      max: SLIDES_BUDGET_BOUNDS.max,
+      warn,
+    }),
+  };
+}
+
 // Mobile push. A separate gate layered on NOTIFICATIONS_ENABLED: that one controls whether a notification is
 // created at all, this one controls only the extra Expo push dispatch and the device-token routes
 // (routes/notifications.js). That lets push be switched independently of in-app notifications.
@@ -532,6 +565,9 @@ module.exports = {
   STRUCTURED_QUESTIONS_FLAG_DEFAULTS,
   readSourceGenerationFlags,
   SOURCE_GENERATION_FLAG_DEFAULTS,
+  readSlidesFlags,
+  SLIDES_FLAG_DEFAULTS,
+  SLIDES_BUDGET_BOUNDS,
   readMobilePushFlags,
   MOBILE_PUSH_FLAG_DEFAULTS,
   readTeacherAttendanceFlags,

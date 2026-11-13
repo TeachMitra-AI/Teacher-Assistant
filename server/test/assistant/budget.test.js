@@ -184,3 +184,56 @@ describe('the map is bounded', () => {
     expect([...['first', 'second']].every((id) => budget.peek(id) === 1)).toBe(true);
   });
 });
+
+// Teaching Slides decision C: a generation that fails without producing a deck gives its unit back.
+describe('createBudgetCounter — refund', () => {
+  const DAY = Date.parse('2026-11-11T06:00:00.000Z');
+
+  test('gives one unit back, so a refused user can generate again', () => {
+    const clock = fakeClock(DAY);
+    const budget = createBudgetCounter({ limit: 2, now: clock.now });
+    expect(budget.consume('t1')).toBe(true);
+    expect(budget.consume('t1')).toBe(true);
+    expect(budget.consume('t1')).toBe(false);
+
+    budget.refund('t1');
+
+    expect(budget.peek('t1')).toBe(1);
+    expect(budget.consume('t1')).toBe(true);
+    expect(budget.consume('t1')).toBe(false);
+  });
+
+  test('never goes below zero, and ignores users who spent nothing or a missing id', () => {
+    const clock = fakeClock(DAY);
+    const budget = createBudgetCounter({ limit: 2, now: clock.now });
+    budget.consume('t1');
+    budget.refund('t1');
+    budget.refund('t1');
+    budget.refund('never-seen');
+    budget.refund(undefined);
+    expect(budget.peek('t1')).toBe(0);
+    expect(budget.peek('never-seen')).toBe(0);
+    expect(budget.size()).toBe(1);
+  });
+
+  test('does not touch a previous day\'s count (a late refund after midnight UTC is a no-op)', () => {
+    const clock = fakeClock(DAY);
+    const budget = createBudgetCounter({ limit: 2, now: clock.now });
+    budget.consume('t1');
+    clock.advance(24 * 60 * 60 * 1000);
+    budget.refund('t1');
+    expect(budget.peek('t1')).toBe(0);
+    expect(budget.consume('t1')).toBe(true);
+    expect(budget.peek('t1')).toBe(1);
+  });
+
+  test('only affects that user', () => {
+    const clock = fakeClock(DAY);
+    const budget = createBudgetCounter({ limit: 3, now: clock.now });
+    budget.consume('t1');
+    budget.consume('t2');
+    budget.refund('t1');
+    expect(budget.peek('t1')).toBe(0);
+    expect(budget.peek('t2')).toBe(1);
+  });
+});

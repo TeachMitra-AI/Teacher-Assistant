@@ -9,7 +9,7 @@
 
 const { selectTemplate, mandatedSectionLines, languageDirective, styleDirective, MEMORY_DIRECTIVE } = require('./prompts');
 const { sanitizeOutput, MAX_OUTPUT_LENGTH } = require('./safety/outputGuard');
-const { parseRetryAfter, computeBackoffMs, classifyGeminiError } = require('./lib/geminiPolicy');
+const { parseRetryAfter, computeBackoffMs, classifyGeminiError, parseGoogleError } = require('./lib/geminiPolicy');
 const { GeminiKeyPool } = require('./lib/geminiKeyPool');
 
 const SAFETY_SETTINGS = [
@@ -30,6 +30,18 @@ const GENERATION_CONFIG = {
 // Indic scripts use many more tokens per character than English, so a low cap truncates non-English answers. Keep
 // this high and rely on finishReason and continuation for long responses.
 const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
+
+// Token counts from a response's usageMetadata, numeric fields only, for telemetry (never content). Undefined when
+// the response carries none.
+const USAGE_FIELDS = ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'totalTokenCount'];
+function pickUsage(usageMetadata) {
+  if (!usageMetadata || typeof usageMetadata !== 'object') return undefined;
+  const usage = {};
+  for (const field of USAGE_FIELDS) {
+    if (Number.isFinite(usageMetadata[field])) usage[field] = usageMetadata[field];
+  }
+  return usage;
+}
 
 /** Wraps text in triple-backtick delimiters for a user-turn content block. */
 function wrapDelimited(text) {
@@ -74,6 +86,38 @@ function makeBudgetError() {
   return err;
 }
 
+// How long a key stays skipped for one model after a 404 for that model (the model isn't enabled for that key). It
+// starts short, so one stray 404 (or a one-key pool) costs minutes, not an hour, then doubles on each further 404 for
+// the same key and model up to the cap, because a genuinely missing model doesn't fix itself. A success resets it.
+const MODEL_UNAVAILABLE_BASE_COOLDOWN_MS = 5 * 60 * 1000;
+const MODEL_UNAVAILABLE_MAX_COOLDOWN_MS = 60 * 60 * 1000;
+
+// Upstream-error warnings repeat for every failing call (a rate-limit storm, a key that always 404s). At most one per
+// distinct failure per interval is written, with how many were skipped since, so the log stays readable.
+const WARN_INTERVAL_MS = 60 * 1000;
+const MAX_WARN_STATES = 500;
+
+// Every key has 404'd for this model within the cooldown: a configuration problem (wrong or retired model name), not a
+// key problem, so the request fails at once instead of spending a call per key again. Same status as the upstream 404.
+function makeModelUnavailableError() {
+  const err = new Error('Gemini model is not available on any configured key');
+  err.status = 404;
+  err.googleStatus = 'NOT_FOUND';
+  err.googleReason = null;
+  return err;
+}
+
+// The model id from an endpoint URL (".../models/<id>:generateContent"), for logs. Not secret: the key is a header.
+function modelFromEndpoint(endpoint) {
+  const match = /\/models\/([^/:?]+)/.exec(String(endpoint || ''));
+  return match ? match[1] : 'unknown';
+}
+
+// Last 4 characters only, the same redaction as GeminiKeyPool.describe(), so a log can say which key failed.
+function keyFingerprint(key) {
+  return typeof key === 'string' && key.length > 4 ? `…${key.slice(-4)}` : '…';
+}
+
 class GeminiService {
   constructor(config) {
     // A pre-built, possibly shared GeminiKeyPool (multi-key failover) or a single apiKey wrapped in a size-1 pool,
@@ -103,6 +147,66 @@ class GeminiService {
     // Resolve global fetch at call time so a test's vi.stubGlobal('fetch')
     // is honored regardless of construction order.
     this.fetchImpl = config.fetchImpl ?? ((...args) => globalThis.fetch(...args));
+
+    // Keys that 404'd for a model, per endpoint, as `${endpoint} ${key}` -> { until: skip-until timestamp, streak:
+    // consecutive 404s }. Kept on this instance rather than in the shared key pool: the pool serves instances on other
+    // models, where the same key works.
+    this.modelUnavailable = new Map();
+    // Throttle state for upstream-error warnings (warnThrottled).
+    this.warnState = new Map();
+  }
+
+  isModelUnavailable(endpoint, key) {
+    const entry = this.modelUnavailable.get(`${endpoint} ${key}`);
+    return entry !== undefined && entry.until > this.now();
+  }
+
+  /** Records a 404 for this key on this model; each consecutive 404 doubles the skip time, up to the cap. */
+  markModelUnavailable(endpoint, key) {
+    const id = `${endpoint} ${key}`;
+    const streak = (this.modelUnavailable.get(id)?.streak ?? 0) + 1;
+    const cooldown = Math.min(MODEL_UNAVAILABLE_MAX_COOLDOWN_MS, MODEL_UNAVAILABLE_BASE_COOLDOWN_MS * 2 ** (streak - 1));
+    this.modelUnavailable.set(id, { until: this.now() + cooldown, streak });
+  }
+
+  /** Predicate for the key pool: keys not currently known to lack `endpoint`'s model. */
+  modelFilter(endpoint) {
+    return (key) => !this.isModelUnavailable(endpoint, key);
+  }
+
+  /**
+   * A key for `endpoint`: round-robin over free keys that can serve the model; if those are all rate-limited, the one
+   * that recovers soonest (so the normal backoff and retryAt path applies). Null only when NO key can serve the model,
+   * which is a configuration problem rather than a busy pool.
+   */
+  pickKey(endpoint) {
+    return this.keyPool.getKey(this.modelFilter(endpoint));
+  }
+
+  /** Whether another attempt on `endpoint` has a key that is neither cooling down nor known to lack the model. */
+  hasUsableKey(endpoint) {
+    return this.keyPool.hasAvailableKey(this.modelFilter(endpoint));
+  }
+
+  /** Whether any key, cooling down or not, can still serve `endpoint`'s model. */
+  hasKeyForModel(endpoint) {
+    return this.keyPool.keys.some(this.modelFilter(endpoint));
+  }
+
+  /**
+   * console.warn at most once per WARN_INTERVAL_MS per `id`, adding how many identical warnings were skipped since.
+   * Uses the injectable clock. The state map is bounded.
+   */
+  warnThrottled(id, message, fields) {
+    const now = this.now();
+    const entry = this.warnState.get(id);
+    if (entry && now - entry.at < WARN_INTERVAL_MS) {
+      entry.skipped += 1;
+      return;
+    }
+    if (this.warnState.size >= MAX_WARN_STATES) this.warnState.clear();
+    console.warn(message, entry && entry.skipped > 0 ? { ...fields, skippedSince: entry.skipped } : fields);
+    this.warnState.set(id, { at: now, skipped: 0 });
   }
 
   /** Heuristic: is the response text a complete thought (not truncated)? */
@@ -239,14 +343,21 @@ class GeminiService {
       }
       const perCallTimeout = Math.min(this.timeoutMs, remaining);
 
-      const key = this.keyPool.getKey();
+      const endpoint = tracker.onFallback ? tracker.fallbackEndpoint : this.endpoint;
+      const key = this.pickKey(endpoint);
+      if (key === null) {
+        this.warnThrottled(`no-key ${endpoint}`, '[gemini] model unavailable on every key; not calling', {
+          model: modelFromEndpoint(endpoint),
+        });
+        throw makeModelUnavailableError();
+      }
       tracker.callsMade += 1;
 
       if (tracker.onFallback) tracker.fallbackUsed = true;
 
       let response;
       try {
-        response = await this.fetchImpl(tracker.onFallback ? tracker.fallbackEndpoint : this.endpoint, {
+        response = await this.fetchImpl(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -279,9 +390,34 @@ class GeminiService {
         const err = new Error(`Gemini API error: ${response.status}`);
         err.status = response.status;
         err.details = errorText;
+        Object.assign(err, parseGoogleError(errorText));
 
         const { retriable, reason } = classifyGeminiError(err);
+        // Codes only (HTTP status, Google's status/reason, our classification, model, key fingerprint), never the
+        // message text or the key, so a failure can be diagnosed from the logs (e.g. which keys lack a model).
+        const model = modelFromEndpoint(endpoint);
+        const fingerprint = keyFingerprint(key);
+        this.warnThrottled(`upstream ${model} ${fingerprint} ${err.status} ${err.googleReason}`, '[gemini] upstream error', {
+          httpStatus: err.status,
+          googleStatus: err.googleStatus,
+          googleReason: err.googleReason,
+          reason,
+          model,
+          key: fingerprint,
+        });
         if (reason === 'rate_limited') tracker.rateLimited = true;
+
+        // This key can't use this model: remember that for this model only, and move straight to another key that can,
+        // even one that is only rate-limited (it then takes the normal 429 path: backoff, retryAt). If NO key can serve
+        // the model the error propagates, and requests fail without a call until the cooldown lapses.
+        if (reason === 'model_unavailable') {
+          this.markModelUnavailable(endpoint, key);
+          if (keyRotations < maxKeyRotations && this.hasKeyForModel(endpoint) && this.hasCapacity(tracker)) {
+            keyRotations += 1;
+            tracker.keyRotations += 1;
+            continue;
+          }
+        }
         // An overloaded model (5xx/408), not a key problem: later attempts go to the fallback model, if allowed.
         if (reason === 'upstream_5xx' && tracker.fallbackEndpoint) tracker.onFallback = true;
 
@@ -293,13 +429,15 @@ class GeminiService {
             tracker.now()
           );
           this.keyPool.reportFailure(key, err, { retryAfterMs });
-          // The soonest any key recovers. Attached to every candidate error so whichever one propagates, once all keys and the
-          // retry budget are exhausted, gives the route an accurate estimate for the client.
-          err.retryAt = this.keyPool.nextAvailableAt();
+          // The soonest any key that can serve this model recovers. Attached to every candidate error so whichever one
+          // propagates, once all keys and the retry budget are exhausted, gives the route an accurate estimate for the
+          // client. Keys known to lack the model are ignored: they are "free" but can't answer.
+          const accept = this.modelFilter(endpoint);
+          err.retryAt = this.keyPool.nextAvailableAt(accept);
 
-          // Another key is free: switch immediately, with no backoff and no retry budget used, so the caller doesn't notice.
-          // Fall through to backoff and retry only once every key is exhausted.
-          if (keyRotations < maxKeyRotations && this.keyPool.hasAvailableKey() && this.hasCapacity(tracker)) {
+          // Another key that can serve this model is free: switch immediately, with no backoff and no retry budget used,
+          // so the caller doesn't notice. Fall through to backoff and retry only once every such key is exhausted.
+          if (keyRotations < maxKeyRotations && this.keyPool.hasAvailableKey(accept) && this.hasCapacity(tracker)) {
             keyRotations += 1;
             tracker.keyRotations += 1;
             continue;
@@ -322,6 +460,8 @@ class GeminiService {
       }
 
       this.keyPool.reportSuccess(key);
+      // The model works on this key after all (e.g. access was granted since a 404): forget any 404 streak for it.
+      this.modelUnavailable.delete(`${endpoint} ${key}`);
       return await response.json();
     }
   }
@@ -360,7 +500,7 @@ class GeminiService {
     if (typeof text !== 'string' || text.length === 0) {
       throw new Error('Invalid response format from LLM');
     }
-    return { text, finishReason: candidate?.finishReason };
+    return { text, finishReason: candidate?.finishReason, usage: pickUsage(response?.usageMetadata) };
   }
 
   /**
@@ -447,6 +587,10 @@ You are continuing a response that was cut off mid-way. The text already written
       return {
         text: sanitized.text,
         metrics: this.snapshot(tracker, { outcome, latencyMs, correlationId: options.correlationId }),
+        // For callers that must tell a cut-off JSON answer from a malformed one (finishReason 'MAX_TOKENS') and log
+        // token use. `usage` is the initial call's; JSON callers never continue.
+        finishReason,
+        usage: first.usage,
       };
     } catch (err) {
       const latencyMs = this.now() - startTime;

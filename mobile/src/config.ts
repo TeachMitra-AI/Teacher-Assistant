@@ -2,7 +2,7 @@ import {
   NotebookPen, Target, ClipboardCheck, Lightbulb, FileText,
   FileQuestion, ClipboardList, Ticket, House,
   Megaphone, BookOpenCheck, FileBarChart, Settings2, BellRing,
-  MessageCircle, Library, PencilRuler, Sparkles, ShieldCheck, type LucideIcon,
+  MessageCircle, Library, PencilRuler, Sparkles, ShieldCheck, Presentation, type LucideIcon,
 } from 'lucide-react-native';
 import type { NotificationType, ResourceType, ResponseStyle, Role } from './types';
 import type { AssessmentFormat, Difficulty, QuestionType } from './api/resources';
@@ -95,7 +95,21 @@ export const RESOURCE_TYPE_META: Record<ResourceType, { label: string; icon: Luc
   assessment: { label: 'Assessment', icon: ClipboardCheck },
   explanation: { label: 'Explanation', icon: Lightbulb },
   general: { label: 'General Resource', icon: FileText },
+  // Teaching Slides. Deliberately not in RESOURCE_TYPES below (the type picker and Library filters): the app can't create
+  // or edit a deck yet, it only lists and views the decks a teacher made on the web.
+  slides: { label: 'Slides', icon: Presentation },
 };
+
+/**
+ * The label and icon for a saved resource's type, falling back to "General Resource" for a type this build doesn't
+ * know. Installed app builds lag the server, so a newer server can return a type the app has never heard of; indexing
+ * RESOURCE_TYPE_META directly would then throw and break the Library.
+ */
+export function resourceTypeMeta(type: string): { label: string; icon: LucideIcon } {
+  return Object.prototype.hasOwnProperty.call(RESOURCE_TYPE_META, type)
+    ? RESOURCE_TYPE_META[type as ResourceType]
+    : RESOURCE_TYPE_META.general;
+}
 
 export const RESOURCE_TYPES: ResourceType[] = [
   'lesson_plan',
