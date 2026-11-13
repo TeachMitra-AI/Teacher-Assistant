@@ -36,7 +36,7 @@ import { useRetryCountdown } from '../../lib/useRetryCountdown';
 import { retryMessage } from '../../lib/retryCountdown';
 import { useAttachments, type SelectedAttachment } from '../../lib/useAttachments';
 import { useVoiceInput } from '../../lib/useVoiceInput';
-import { ATTACHMENTS_ENABLED, CLASSROOM_MODE_ENABLED, SPEECH_LOCALE } from '../../config';
+import { ATTACHMENTS_ENABLED, CLASSROOM_MODE_ENABLED, LANGUAGES, SPEECH_LOCALE } from '../../config';
 import { Header } from '../../components/Header';
 import { EmptyState } from './EmptyState';
 import { MessageBubble } from './MessageBubble';
@@ -205,6 +205,12 @@ export function CoachScreen({ navigation }: Props) {
       // which only adds `classroomMode` to the request body when true).
       const res = classroom ? await askCoach(queryText, lang, ctx, true) : await askCoach(queryText, lang, ctx);
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'done', response: res, rating: null } : t)));
+      // The server answers in a language the teacher asked for in the message ("give me the answer in Hindi") and returns
+      // it; follow it so the next turns keep it (mirrors the web's runTurn). Not if the teacher changed the language while
+      // this turn was in flight.
+      if (res.language !== lang && LANGUAGES.some((l) => l.value === res.language)) {
+        setLanguage((current) => (current === lang ? res.language : current));
+      }
       void loadHistory();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Failed to get a response. Please try again.';

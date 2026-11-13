@@ -106,3 +106,43 @@ describe('MessageBubble prompt editor', () => {
     expect(reopened.selectionStart).toBe(QUERY.length);
   });
 });
+
+describe('MessageBubble sent attachments', () => {
+  const sent = (attachments: Turn['attachments']) => ({ ...turn, attachments }) as Turn;
+  const renderTurn = (t: Turn) => render(
+    <ToastProvider>
+      <MessageBubble turn={t} onFeedback={vi.fn()} onRetry={vi.fn()} onEdit={vi.fn()} />
+    </ToastProvider>
+  );
+
+  it('opens a sent image full-size, and steps to the next one, while its URLs are still held', async () => {
+    const user = userEvent.setup();
+    renderTurn(sent([
+      { name: 'one.png', kind: 'image', previewUrl: 'blob:one' },
+      { name: 'two.png', kind: 'image', previewUrl: 'blob:two' },
+    ]));
+    await user.click(screen.getByRole('button', { name: 'Preview one.png' }));
+    expect(screen.getByRole('dialog', { name: 'one.png' })).toBeInTheDocument();
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next image' }));
+    expect(screen.getByRole('dialog', { name: 'two.png' })).toBeInTheDocument();
+  });
+
+  it('with no URL (after a refresh, or a HEIC) shows names only: no button, no picture, no error', () => {
+    const { container } = renderTurn(sent([
+      { name: 'one.png', kind: 'image' },
+      { name: 'notes.pdf', kind: 'pdf' },
+    ]));
+    expect(screen.getByText('one.png')).toBeInTheDocument();
+    expect(screen.getByText('notes.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Preview / })).not.toBeInTheDocument();
+    expect(container.querySelector('.user-bubble-attachments img')).toBeNull();
+    // (The fixture turn is an errored one, so judge only the attachment area, not the page-level error banner.)
+    expect(container.querySelector('.user-bubble-attachments [role="alert"]')).toBeNull();
+  });
+
+  it('a text-only turn has no attachment area at all', () => {
+    const { container } = renderTurn(turn);
+    expect(container.querySelector('.user-bubble-attachments')).toBeNull();
+  });
+});

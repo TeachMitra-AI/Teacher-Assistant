@@ -66,7 +66,10 @@ export default function AttachmentTray({
   const showAll = expanded || overflowCount <= 0;
   const visible = showAll ? attachments : attachments.slice(0, visibleCount);
   const Item = variant === 'preview' ? AttachmentPreview : AttachmentChip;
-  const previewing = previewId ? attachments.find((a) => a.id === previewId) ?? null : null;
+  // The viewer steps through the files that have something to show (no URL, e.g. HEIC, means no preview). The index is
+  // derived from the open file's id each render, so removing that file closes the viewer and removing another keeps this one.
+  const viewable = attachments.filter((a) => a.previewUrl);
+  const viewIndex = previewId ? viewable.findIndex((a) => a.id === previewId) : -1;
 
   return (
     <div className={`attachment-tray attachment-tray--${variant}`}>
@@ -76,7 +79,7 @@ export default function AttachmentTray({
             key={attachment.id}
             attachment={attachment}
             onRemove={onRemove}
-            onOpen={variant === 'preview' ? (a) => setPreviewId(a.id) : undefined}
+            onOpen={(a) => setPreviewId(a.id)}
             disabled={disabled}
           />
         ))}
@@ -103,7 +106,14 @@ export default function AttachmentTray({
           <X size={16} aria-hidden="true" />
         </button>
       )}
-      {previewing && <AttachmentPreviewModal attachment={previewing} onClose={() => setPreviewId(null)} />}
+      {viewIndex >= 0 && (
+        <AttachmentPreviewModal
+          items={viewable}
+          index={viewIndex}
+          onNavigate={(i) => setPreviewId(viewable[i].id)}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </div>
   );
 }
@@ -111,7 +121,7 @@ export default function AttachmentTray({
 interface AttachmentItemProps {
   attachment: AttachmentTrayItem;
   onRemove?: (id: string) => void;
-  /** Preview variant only — opens the full-size dialog. */
+  /** Opens the full-size viewer; only called for an item that has a previewUrl. */
   onOpen?: (attachment: AttachmentTrayItem) => void;
   disabled?: boolean;
 }
@@ -165,17 +175,35 @@ function AttachmentPreview({ attachment, onRemove, onOpen, disabled }: Attachmen
 function AttachmentChip({
   attachment,
   onRemove,
+  onOpen,
   disabled,
 }: AttachmentItemProps) {
   const Icon = KIND_ICONS[attachment.kind];
-  return (
-    <span className="attachment-chip" title={attachment.name}>
+  const content = (
+    <>
       {attachment.kind === 'image' && attachment.previewUrl ? (
         <img src={attachment.previewUrl} alt="" className="attachment-chip-thumb" />
       ) : (
         <Icon size={14} className="attachment-chip-icon" aria-hidden="true" />
       )}
       <span className="attachment-chip-name">{attachment.name}</span>
+    </>
+  );
+  return (
+    <span className="attachment-chip" title={attachment.name}>
+      {/* Clickable only when there is something to show: a sent file whose URL is gone (or a HEIC with none) stays plain. */}
+      {onOpen && attachment.previewUrl ? (
+        <button
+          type="button"
+          className="attachment-chip-open"
+          onClick={() => onOpen(attachment)}
+          aria-label={`Preview ${attachment.name}`}
+        >
+          {content}
+        </button>
+      ) : (
+        content
+      )}
       {onRemove && (
         <button
           type="button"

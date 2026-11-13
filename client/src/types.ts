@@ -237,6 +237,8 @@ export interface LearningRepresentationResponse {
 export interface AttachmentMeta {
   name: string;
   kind: 'image' | 'pdf';
+  /** In-memory object URL so the sent file can be reopened full-size. Owned and revoked by CoachPage when the turn leaves the thread; never persisted, so it is absent after a refresh. */
+  previewUrl?: string;
 }
 
 // One exchange in the session-local chat thread on the Coach page. Each turn calls /coach independently and statelessly.
@@ -282,6 +284,9 @@ export interface HistoryItem {
   // Sidebar Rename/Pin. `title` is null until renamed; useHistoryOverrides' titleFor() then falls back to `query`.
   title: string | null;
   pinned: boolean;
+  // Names and kinds of the files this turn was asked about (never the files: previews exist only in the browser session).
+  // Absent for a text-only turn.
+  attachments?: { name: string; kind: 'image' | 'pdf' }[];
   // Server rows: the thread this turn belongs to, null for history saved before threads existed.
   conversationId?: string | null;
   // Sidebar items only (lib/historyThreads.ts): every turn of the thread, oldest first. Absent on raw server rows.

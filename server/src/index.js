@@ -14,6 +14,7 @@ const { GeminiService } = require('./gemini');
 const { GeminiKeyPool } = require('./lib/geminiKeyPool');
 const { LANGUAGE_NAMES } = require('./prompts');
 const { normalizeQuery, flagPossibleInjection, detectEmergencyInThread } = require('./safety/inputGuard');
+const { detectRequestedLanguage } = require('./assistant/requestedLanguage');
 const { parseIntEnv } = require('./lib/config');
 const { prisma } = require('./lib/db');
 const { sendAiError } = require('./lib/sendAiError');
@@ -254,6 +255,9 @@ const ATTACHMENT_LLM_MAX_OUTPUT_TOKENS = parseIntEnv(process.env.ATTACHMENT_LLM_
 const attachmentGemini = new GeminiService({
   keyPool: geminiKeyPool,
   endpoint: ATTACHMENT_GEMINI_ENDPOINT,
+  // Attachment requests only (describeAttachment opts in per call); unset or blank means no fallback. Separate from
+  // GEMINI_FALLBACK_ENDPOINT because this model must accept image and PDF input.
+  fallbackEndpoint: (process.env.ATTACHMENT_GEMINI_FALLBACK_ENDPOINT || '').trim() || undefined,
   timeoutMs: ATTACHMENT_LLM_TIMEOUT_MS,
   totalTimeoutMs: ATTACHMENT_LLM_TOTAL_TIMEOUT_MS,
   maxRetries: ATTACHMENT_LLM_MAX_RETRIES,
@@ -665,6 +669,13 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
     return res.status(400).json({ error: 'A non-empty "query" string is required.', requestId });
   }
 
+  // A language the teacher explicitly asks for in the message ("give me the answer in Hindi") outranks the dropdown for
+  // this turn: it gets the full-strength directive, its continuations, and is saved and returned, so the client switches
+  // the dropdown and later turns keep it. Re-checked against LANGUAGE_NAMES because it is interpolated into the instruction.
+  const requestedLanguage = detectRequestedLanguage(normalizedQuery);
+  const effectiveLanguage = requestedLanguage && LANGUAGE_NAMES[requestedLanguage] ? requestedLanguage : language;
+  const languageOverridden = effectiveLanguage !== language;
+
   try {
     // Coach memory: the earlier turns of this thread, read from the database (never from the client). Off, or no thread,
     // leaves history empty and every request below exactly as it was.
@@ -702,7 +713,7 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
                 gemini: geminiFast,
                 query: normalizedQuery,
                 context: safeContext,
-                language,
+                language: effectiveLanguage,
                 requestId,
                 log: logAiEvent,
                 priorQueries,
@@ -735,7 +746,7 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
       {
         query: normalizedQuery,
         context: safeContext,
-        language,
+        language: effectiveLanguage,
         responseStyle,
         history,
         forceEmergency: threadEmergency.carried,
@@ -754,6 +765,7 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
       ...metrics,
       ...(history.length > 0 ? { historyTurns: history.length, historyChars: history.reduce((n, e) => n + e.query.length + e.answer.length, 0) } : {}),
       ...(threadEmergency.carried ? { emergencyCarried: true } : {}),
+      ...(languageOverridden ? { languageOverridden: true } : {}),
     });
 
     // Persist the query for history + analytics. A failure here must not break
@@ -774,7 +786,7 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
           userId: req.user.id,
           schoolId: req.user.schoolId,
           queryText: normalizedQuery,
-          language,
+          language: effectiveLanguage,
           context: JSON.stringify(safeContext),
           responseText: clientResult.text,
           responseTimeMs: clientResult.responseTime || null,
@@ -848,7 +860,7 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
             metadata: JSON.stringify({
               planned: classroomPlan ? classroomPlan.artifacts.length : 0,
               artifacts: classroomPlan ? classroomPlan.artifacts : [],
-              language: classroomPlan ? classroomPlan.language : language,
+              language: classroomPlan ? classroomPlan.language : effectiveLanguage,
               queryId,
             }),
           },

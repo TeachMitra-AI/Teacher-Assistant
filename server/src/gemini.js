@@ -124,8 +124,9 @@ class GeminiService {
     // which keeps single-key behaviour identical to before key rotation.
     this.keyPool = config.keyPool ?? new GeminiKeyPool([config.apiKey]);
     this.endpoint = config.endpoint;
-    // Optional second model for Coach answers only (generateResponse): used for the rest of a request once the primary
-    // returns a 5xx or times out, within the same budget and deadline. Unset means no fallback.
+    // Optional second model: used for the rest of a request once the primary returns a 5xx or times out, within the same
+    // budget and deadline. Unset means no fallback. generateResponse (Coach answers) always allows it; generateContent
+    // only for a caller that opts in with `allowFallback` (the attachment route, on its own instance and endpoint).
     this.fallbackEndpoint = config.fallbackEndpoint;
     this.timeoutMs = config.timeoutMs; // per-call timeout
     this.maxRetries = config.maxRetries; // retries per logical call
@@ -259,7 +260,8 @@ class GeminiService {
   /**
    * Create the per-request state shared by every fetch. `callsMade` counts all fetches against the single shared
    * budget, `continuations` counts continuation attempts, and `retries` counts retries across everything.
-   * `allowFallback`: only generateResponse passes it, so no other caller can reach the fallback model.
+   * `allowFallback`: generateResponse passes it, and generateContent only when its caller opts in, so no other caller can
+   * reach the fallback model.
    */
   createTracker({ allowFallback = false } = {}) {
     return {
@@ -538,11 +540,13 @@ You are continuing a response that was cut off mid-way. The text already written
    *   invalid JSON, so a truncated response is left for the caller's schema validation to reject.
    *   `attachments` (optional): inline image/PDF parts in the same request (see buildRequestBody); a batch is one
    *   logical call. Sent only on the initial call; continuations stay text-only.
-   * @param {{correlationId?: string, signal?: AbortSignal}} [options]
+   * @param {{correlationId?: string, signal?: AbortSignal, allowFallback?: boolean}} [options]
+   *   `allowFallback`: opt-in, off by default. Only `true` lets this call move to the instance's fallback model after a
+   *   5xx or a timeout (and only if that instance has one). Every caller that doesn't pass it never falls back.
    */
   async generateContent({ systemInstruction, userText, language = 'en', responseSchema, attachments }, options = {}) {
     const startTime = this.now();
-    const tracker = this.createTracker();
+    const tracker = this.createTracker({ allowFallback: options.allowFallback === true });
     const { signal } = options;
 
     try {

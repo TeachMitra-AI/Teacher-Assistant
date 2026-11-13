@@ -161,7 +161,8 @@ function normalizePlan(raw, { context = {}, language = 'en' } = {}) {
     topic,
     grade,
     subject,
-    // Never inferred from the question: the teacher chose it, and generation shouldn't disagree with the answer's language.
+    // Never inferred from the question's script or content: it's the teacher's choice — the dropdown, or a language they
+    // explicitly asked for in the message (resolved in /api/coach) — so generation doesn't disagree with the answer's language.
     language,
     artifacts,
   };

@@ -1,4 +1,4 @@
-import type { ChangeEvent, FormEvent, RefObject } from 'react';
+import type { ChangeEvent, ClipboardEvent, FormEvent, RefObject } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 import { Mic, ArrowUp, Square } from 'lucide-react';
 import {
@@ -76,6 +76,17 @@ export default function Composer({
     if (files.length > 0) attachments.add(files);
   }
 
+  function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    if (!ATTACHMENTS_ENABLED || loading) return;
+    const data = e.clipboardData;
+    // Text wins: Word and web copies carry text plus an image rendering, and they must keep pasting as text.
+    if (data.getData('text/plain')) return;
+    const images = Array.from(data.files).filter((f) => f.type.startsWith('image/'));
+    if (images.length === 0) return;
+    e.preventDefault();
+    attachments.add(images);
+  }
+
   const trayItems = attachments.attachments.map((a) => ({ id: a.id, name: a.file.name, kind: a.kind, previewUrl: a.previewUrl }));
   // Shown only as the limit approaches; a permanent "0/500" wastes a slot on a row that should be quiet.
   const showCharCount = value.length > MAX_QUERY_LENGTH * 0.8;
@@ -108,6 +119,7 @@ export default function Composer({
           className="composer-textarea"
           value={value}
           onChange={(e) => onChange(e.target.value.slice(0, MAX_QUERY_LENGTH))}
+          onPaste={handlePaste}
           onKeyDown={(e) => {
             // Enter sends (Shift+Enter for a newline), the standard chat convention. Guarded on `loading`, since a keyboard
             // shortcut bypasses the submit button's `disabled` and mashing Enter mustn't queue submissions.

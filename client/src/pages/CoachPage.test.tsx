@@ -29,7 +29,17 @@ vi.mock('../components/WelcomeScreen', () => ({ default: () => null }));
 vi.mock('../components/MessageList', () => ({
   default: <T extends { id: string; query: string }>({ turns, onRetry }: { turns: T[]; onRetry: (turn: T) => void }) => (
     <div>
-      {turns.map((turn) => <button type="button" key={turn.id} onClick={() => onRetry(turn)}>Retry {turn.query}</button>)}
+      {turns.map((turn) => (
+        <button
+          type="button"
+          key={turn.id}
+          data-urls={((turn as { attachments?: { previewUrl?: string }[] }).attachments ?? []).map((a) => a.previewUrl).join(',')}
+          data-names={((turn as { attachments?: { name: string }[] }).attachments ?? []).map((a) => a.name).join(',')}
+          onClick={() => onRetry(turn)}
+        >
+          Retry {turn.query}
+        </button>
+      ))}
     </div>
   ),
 }));
@@ -43,10 +53,20 @@ vi.mock('../components/Sidebar', () => ({
   ),
 }));
 vi.mock('../components/Composer', () => ({
-  default: ({ value, onChange, onSubmit, onClassroomModeChange }: {
+  default: ({ value, onChange, onSubmit, onClassroomModeChange, attachments }: {
     value: string; onChange: (v: string) => void; onSubmit: () => void; onClassroomModeChange: (on: boolean) => void;
+    attachments: { add: (files: File[]) => void };
   }) => (
     <div>
+      <button
+        type="button"
+        onClick={() => attachments.add([
+          new File([new Uint8Array(8)], 'one.png', { type: 'image/png' }),
+          new File([new Uint8Array(8)], 'two.png', { type: 'image/png' }),
+        ])}
+      >
+        Attach images
+      </button>
       <input aria-label="Question" value={value} onChange={(e) => onChange(e.target.value)} />
       <button type="button" onClick={() => onSubmit()}>Send</button>
       <button type="button" onClick={() => onClassroomModeChange(true)}>Classroom Mode</button>
@@ -340,5 +360,174 @@ describe('CoachPage Classroom Mode', () => {
     await user.click(screen.getByRole('button', { name: 'Return to chat' }));
 
     expect(await ask(user, 'First')).not.toHaveProperty('classroomMode');
+  });
+});
+
+// The server answers in a language requested in the message ("give me the answer in Hindi") and returns it; the dropdown
+// follows so later turns keep it, unless the teacher changed it while the turn was in flight.
+describe('CoachPage follows the language the server answered in', () => {
+  function answerIn(language: string) {
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' ? { success: true, text: 'उत्तर।', queryId: 'q9', language } : { queries: [] }
+    ) as never);
+  }
+
+  test('a requested language carries over to the next turn', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickInPanel(user, 'Language', 'en');
+    answerIn('hi');
+
+    expect((await ask(user, 'Give me the answer in Hindi')).language).toBe('en');
+    expect((await ask(user, 'And a follow-up')).language).toBe('hi');
+  });
+
+  test('an unknown language code is ignored', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickInPanel(user, 'Language', 'en');
+    answerIn('xx');
+
+    await ask(user, 'First');
+    expect((await ask(user, 'Second')).language).toBe('en');
+  });
+
+  test('a dropdown change made while the turn was in flight wins', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickInPanel(user, 'Language', 'en');
+    let resolveCoach: (value: unknown) => void = () => {};
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' ? new Promise((resolve) => { resolveCoach = resolve; }) : { queries: [] }
+    ) as never);
+
+    await ask(user, 'Give me the answer in Hindi');
+    await pickInPanel(user, 'Language', 'bn');
+    // loadHistory() runs right after the language decision, so a new history call means the response was handled.
+    const historyCalls = () => mockedApi.mock.calls.filter(([path]) => path !== '/coach').length;
+    const historyBefore = historyCalls();
+    resolveCoach({ success: true, text: 'উত্তর।', queryId: 'q9', language: 'hi' });
+    await waitFor(() => expect(historyCalls()).toBeGreaterThan(historyBefore));
+
+    answerIn('bn');
+    expect((await ask(user, 'Next')).language).toBe('bn');
+  });
+});
+
+// Sent attachments keep an in-memory URL so they can be reopened full-size; the page releases it when the turn leaves the thread.
+describe('CoachPage sent attachment previews', () => {
+  let counter = 0;
+  const revoked: string[] = [];
+
+  beforeEach(() => {
+    counter = 0;
+    revoked.length = 0;
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => `blob:u${counter++}`), configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn((u: string) => { revoked.push(u); }), configurable: true, writable: true });
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' || path === '/coach/attachment' ? { success: true, text: 'An answer.', queryId: 'q9' } : { queries: [] }
+    ) as never);
+  });
+
+  const attachCalls = () => mockedApi.mock.calls.filter(([path]) => path === '/coach/attachment');
+
+  async function sendWithImages(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.click(screen.getByRole('button', { name: 'Attach images' }));
+    await user.type(screen.getByLabelText('Question'), text);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(attachCalls().length).toBeGreaterThan(0));
+    return screen.getByRole('button', { name: `Retry ${text}` });
+  }
+
+  test('a sent turn gets its own URLs while the upload still carries the same files', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const turnButton = await sendWithImages(user, 'Look at these');
+
+    // The composer's own two URLs (u0, u1) were released on send; the turn holds two new ones (u2, u3).
+    expect(turnButton).toHaveAttribute('data-urls', 'blob:u2,blob:u3');
+    expect(revoked).toEqual(['blob:u0', 'blob:u1']);
+    const form = (attachCalls()[0][1] as { body: FormData }).body;
+    expect(form.getAll('files').map((f) => (f as File).name)).toEqual(['one.png', 'two.png']);
+  });
+
+  test('the URLs stay valid while the turn is on screen, even after another question', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await sendWithImages(user, 'Look at these');
+    await ask(user, 'And a follow-up');
+    expect(revoked).toEqual(['blob:u0', 'blob:u1']);
+  });
+
+  test('New chat releases exactly the sent turn\'s URLs', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await sendWithImages(user, 'Look at these');
+    await user.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(revoked).toEqual(['blob:u0', 'blob:u1', 'blob:u2', 'blob:u3']);
+  });
+
+  test('leaving the page releases them too', async () => {
+    const user = userEvent.setup();
+    render(<PageWithRoutes />);
+    await sendWithImages(user, 'Look at these');
+    await user.click(screen.getByRole('button', { name: 'Leave chat' }));
+    expect(revoked).toEqual(['blob:u0', 'blob:u1', 'blob:u2', 'blob:u3']);
+  });
+});
+
+describe('CoachPage attachment turns are part of the chat thread', () => {
+  const ATTACH_ROW = {
+    ...HISTORY_ROW, id: 'q7', query: 'Explain the sheet', conversationId: 'thread-7',
+    attachments: [{ name: 'sheet.pdf', kind: 'pdf' }, { name: 'photo.jpg', kind: 'image' }],
+  };
+  const attachCalls = () => mockedApi.mock.calls.filter(([path]) => path === '/coach/attachment');
+
+  beforeEach(() => {
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' || path === '/coach/attachment'
+        ? { success: true, text: 'An answer.', queryId: 'q9' }
+        : { queries: [ATTACH_ROW] }
+    ) as never);
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:x'), configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true, writable: true });
+  });
+
+  test('an attachment question sends a thread id, and a text question after it keeps the same one', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: 'Attach images' }));
+    await user.type(screen.getByLabelText('Question'), 'Look at these');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(attachCalls()).toHaveLength(1));
+    const sentId = (attachCalls()[0][1] as { body: FormData }).body.get('conversationId');
+    expect(sentId).toEqual(expect.any(String));
+
+    const followUp = await ask(user, 'And a follow-up');
+    expect(followUp.conversationId).toBe(sentId);
+  });
+
+  test('a reopened chat shows the saved file names again, with nothing to preview', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Explain the sheet' }));
+
+    const turn = await screen.findByRole('button', { name: 'Retry Explain the sheet' });
+    expect(turn).toHaveAttribute('data-names', 'sheet.pdf,photo.jpg');
+    expect(turn).toHaveAttribute('data-urls', ',');
+  });
+
+  test('a reopened text-only chat has no attachments', async () => {
+    const user = userEvent.setup();
+    mockedApi.mockImplementation(async (path: string) => (
+      path === '/coach' ? { success: true, text: 'An answer.', queryId: 'q9' } : { queries: [HISTORY_ROW] }
+    ) as never);
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Saved question' }));
+
+    expect(await screen.findByRole('button', { name: 'Retry Saved question' })).toHaveAttribute('data-names', '');
   });
 });
