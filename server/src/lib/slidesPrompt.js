@@ -171,7 +171,8 @@ function buildSlidesPrompt(config, { source } = {}) {
     .map(([key, rule]) => `- ${include && include[key] === false ? rule.off : rule.on}`)
     .join('\n');
   const layoutLines = GENERATION_LAYOUTS.map((layout) => `- "${layout}": ${LAYOUT_GUIDE[layout]}`).join('\n');
-  const sourceLabel = source ? ', the source' : '';
+  // Pages arrive as attachments, not as delimited text, so only a lesson plan is "the source" in the backticks.
+  const sourceLabel = source && source.kind === 'lesson_plan' ? ', the source' : '';
 
   const systemInstruction = `You are an experienced Indian government school teacher preparing a short slide deck to project in class tomorrow. The slides support your teaching; they are not a textbook page.
 
