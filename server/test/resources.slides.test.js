@@ -285,6 +285,24 @@ describe('POST /api/resources/generate-slides — generation', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('SecretTopicMarker');
     expect(JSON.stringify(log.mock.calls)).not.toContain('Carbon dioxide');
   });
+
+  // F3: a timeout DOMException's own `code` is the number 23; the completion log must carry a string code instead.
+  test('a deadline timeout is answered 504 and logged with a string code, not the DOMException number', async () => {
+    enableSlides();
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    expect(typeof timeout.code).toBe('number');
+    mockGeminiFetch([{ reject: timeout }]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    const res = await generate();
+
+    expect(res.status).toBe(504);
+    expect(res.body.code).toBe('TIMEOUT');
+    const completed = log.mock.calls.filter(([tag]) => tag === '[resources.generateSlides] completed');
+    expect(completed).toHaveLength(1);
+    expect(completed[0][1]).toMatchObject({ ok: false, code: 'TIMEOUT' });
+    expect(typeof completed[0][1].code).toBe('string');
+  });
 });
 
 describe('POST /api/resources/generate-slides — untrusted model output', () => {
@@ -485,6 +503,36 @@ describe('`slides` resources — save guards', () => {
     expect(res.status).toBe(201);
   });
 
+  // A deck that is valid except for its size: 3-byte Devanagari text fills every field of full slides, then one slide's
+  // notes grow until the JSON is just over MAX_DECK_BYTES (60000) yet the request still fits the 64kb body limit.
+  function oversizeDeck() {
+    const full = (i) => ({
+      id: `s_${i}`, layout: 'explain', title: 'अ'.repeat(120), bullets: Array(6).fill('अ'.repeat(160)),
+      body: 'अ'.repeat(500), notes: 'अ'.repeat(600),
+    });
+    const deck = savedDeck({ slides: [...Array.from({ length: 9 }, (_, i) => full(i + 1)), { id: 's_10', layout: 'explain', title: 'T', bullets: ['b'], notes: 'अ' }] });
+    const last = deck.slides[9];
+    let n = 1;
+    while (Buffer.byteLength(JSON.stringify(deck), 'utf8') <= 60000 && n < 600) {
+      n += 1;
+      last.notes = 'अ'.repeat(n);
+    }
+    const bytes = Buffer.byteLength(JSON.stringify(deck), 'utf8');
+    expect(bytes).toBeGreaterThan(60000);
+    expect(bytes).toBeLessThan(63000);
+    expect(JSON.stringify(deck).length).toBeLessThan(50000); // only the byte cap is exceeded
+    return deck;
+  }
+
+  test('a deck over the byte cap gets a clear "too large" message, not the generic one, and is not stored', async () => {
+    enableSlides();
+    const res = await createSlides(oversizeDeck());
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/too large/i);
+    expect(res.body.error).not.toMatch(/did not match/);
+    expect(await prisma.resource.count({ where: { userId: fx.teacherA.id } })).toBe(0);
+  });
+
   test.each([
     ['no structured at all', undefined],
     ['unparseable JSON', '{not json'],
@@ -555,6 +603,20 @@ describe('`slides` resources — save guards', () => {
       expect(res.status).toBe(400);
       const stored = await prisma.resource.findUnique({ where: { id: deckId } });
       expect(JSON.parse(stored.structured)).toEqual(savedDeck());
+    });
+
+    test('an over-size deck is rejected with the "too large" message and the stored one is unchanged', async () => {
+      const big = oversizeDeck();
+      const res = await asA(request(app).patch(`/api/resources/${deckId}`)).send({ structured: JSON.stringify(big) });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/too large/i);
+      const stored = await prisma.resource.findUnique({ where: { id: deckId } });
+      expect(JSON.parse(stored.structured)).toEqual(savedDeck());
+    });
+
+    test("another teacher's deck is still a 404, even with an over-size body", async () => {
+      const res = await asB(request(app).patch(`/api/resources/${deckId}`)).send({ structured: JSON.stringify(oversizeDeck()) });
+      expect(res.status).toBe(404);
     });
 
     test('a content-only edit is rejected', async () => {

@@ -809,15 +809,19 @@ function tryRenderFromStructured(raw) {
  * deck always matches slideDeckDocumentSchema and its `content` is always the server's rendering of it.
  */
 function readSlideDeck(structuredStr) {
-  if (typeof structuredStr !== 'string' || !structuredStr) return null;
+  const invalid = { deck: null, error: INVALID_DECK_MESSAGE };
+  if (typeof structuredStr !== 'string' || !structuredStr) return invalid;
   let raw;
   try {
     raw = JSON.parse(structuredStr);
   } catch {
-    return null;
+    return invalid;
   }
   const parsed = slideDeckDocumentSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  if (parsed.success) return { deck: parsed.data, error: null };
+  // A deck that is valid except for its size (e.g. saved before the byte cap) gets a clear message, not the generic one.
+  const onlyTooLarge = parsed.error.issues.every((issue) => issue.message === DECK_TOO_LARGE_ISSUE);
+  return { deck: null, error: onlyTooLarge ? DECK_TOO_LARGE_MESSAGE : INVALID_DECK_MESSAGE };
 }
 
 // Columns of a `slides` resource that the server derives from its deck on every write, overriding client values.
@@ -836,6 +840,9 @@ function deckDerivedFields(deck) {
 
 const SLIDES_DISABLED_BODY = { error: 'Teaching Slides is not available yet.', code: 'SLIDES_DISABLED' };
 const INVALID_DECK_MESSAGE = 'structured did not match the expected slide deck format.';
+// Must equal the size issue's message in slideDeckSchema.js (pinned by the oversize-deck route tests).
+const DECK_TOO_LARGE_ISSUE = 'The deck is too large.';
+const DECK_TOO_LARGE_MESSAGE = 'This deck is too large to save. Remove or shorten some slides and try again.';
 
 // Shape a DB row into the client DTO — only fields the client needs, nothing
 // internal. Keeps ownership/plumbing columns from leaking.
@@ -907,8 +914,8 @@ router.post('/resources', authRequired, asyncHandler(async (req, res) => {
     // the structured-questions path below; the server derives `content` and the grade/subject/language columns from
     // it, so the Library card can never disagree with the deck.
     if (!readSlidesFlags(process.env).enabled) return res.status(503).json(SLIDES_DISABLED_BODY);
-    const deck = readSlideDeck(data.structured);
-    if (!deck) return res.status(400).json({ error: INVALID_DECK_MESSAGE });
+    const { deck, error } = readSlideDeck(data.structured);
+    if (!deck) return res.status(400).json({ error });
     Object.assign(data, deckDerivedFields(deck));
   }
 
@@ -1011,8 +1018,8 @@ router.patch('/resources/:id', authRequired, asyncHandler(async (req, res) => {
   }
   if (isSlides) {
     if (data.structured !== undefined) {
-      const deck = readSlideDeck(data.structured);
-      if (!deck) return res.status(400).json({ error: INVALID_DECK_MESSAGE });
+      const { deck, error } = readSlideDeck(data.structured);
+      if (!deck) return res.status(400).json({ error });
       Object.assign(data, deckDerivedFields(deck));
     } else if (DECK_DERIVED_KEYS.some((key) => data[key] !== undefined)) {
       return res.status(400).json({ error: 'A slide deck is edited through its slides, not its text or details.' });
@@ -1790,7 +1797,11 @@ function openSlidesRequest(res, logTag, fields, { budget, userId } = {}) {
     sendError(error, messages) {
       refundIfFailed(undefined);
       // The upstream HTTP status (e.g. 404 for a model a key can't use), so a failure can be diagnosed from this line.
-      log(undefined, error.code || 'UPSTREAM_ERROR', { upstreamStatus: error.status });
+      // A string code only: a timeout DOMException's own `code` is the number 23.
+      const code = typeof error.code === 'string' && error.code
+        ? error.code
+        : (error.name === 'TimeoutError' || error.name === 'AbortError' ? 'TIMEOUT' : 'UPSTREAM_ERROR');
+      log(undefined, code, { upstreamStatus: error.status });
       if (signal.aborted) return undefined;
       return sendAiError(res, error, fields.requestId, messages);
     },
