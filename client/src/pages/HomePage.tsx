@@ -519,6 +519,28 @@ export default function HomePage() {
       </div>
 
       <main>
+        {/* Funding recognition: a full-width editorial masthead between the header and the hero. Wording is deliberately limited to
+            "Seed Fund support" under the Bihar Startup initiative: no amount, date, or grant/equity/partnership claim. No official
+            Bihar Startup logo asset is in the project, so none is drawn; this is typography only. */}
+        <section className="home-recognition" aria-labelledby="home-recognition-heading">
+          <div className="home-recognition-inner">
+            <p className="home-recognition-label">
+              <span className="home-recognition-dot" aria-hidden="true" />
+              Seed Fund Supported
+            </p>
+            <p className="home-recognition-eyebrow">A proud startup milestone</p>
+            <h2 id="home-recognition-heading">
+              Proudly Supported by <span className="home-recognition-accent">Bihar Startup</span>
+            </h2>
+            <div className="home-recognition-detail">
+              <p className="home-recognition-desc">
+                SarasTech has received Seed Fund support under the Bihar Startup initiative, Government of Bihar.
+              </p>
+              <p className="home-recognition-tagline">Empowering Innovation. Transforming Education.</p>
+            </div>
+          </div>
+        </section>
+
         <section className="home-hero" aria-labelledby="home-hero-heading" ref={heroRef}>
           <div className="home-hero-backdrop" aria-hidden="true" ref={backdropRef}>
             <span className="home-hero-glow-c" />
