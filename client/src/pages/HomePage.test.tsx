@@ -170,3 +170,30 @@ describe('HomePage scroll reveal', () => {
     below.mockRestore();
   });
 });
+
+describe('HomePage Bihar Startup recognition', () => {
+  test('shows the seed fund recognition first in the page content, before the hero, with the approved wording', () => {
+    const { getByRole, container } = renderHome();
+    const region = getByRole('region', { name: 'Proudly Supported by Bihar Startup' });
+    const text = region.textContent ?? '';
+    expect(text).toContain('A proud startup milestone');
+    expect(text).toContain('Seed Fund Supported');
+    expect(text).toContain('SarasTech has received Seed Fund support under the Bihar Startup initiative, Government of Bihar.');
+    expect(text).toContain('Empowering Innovation. Transforming Education.');
+    expect(region.nextElementSibling).toBe(container.querySelector('.home-hero'));
+    expect(region.parentElement?.tagName).toBe('MAIN');
+    expect(text).not.toMatch(/grant|equity|partner/i);
+  });
+
+  test('is typography only, with no animation or decorative graphics', () => {
+    const { container } = renderHome();
+    const region = container.querySelector('.home-recognition');
+    expect(region?.querySelector('svg, img, canvas')).toBeNull();
+    expect(container.querySelector('.home-recognition-neon, .home-recognition-frame')).toBeNull();
+  });
+
+  test('the product hero is still headed by the AI Teaching Assistant headline', () => {
+    const { getByRole } = renderHome();
+    expect(getByRole('heading', { level: 1 }).textContent).toContain('Your AI Teaching Assistant');
+  });
+});
