@@ -39,6 +39,7 @@ export default defineConfig({
       'src/seo/**/*.test.ts',
       'src/pages/**/*.test.tsx',
       'src/components/**/*.test.tsx',
+      'scripts/**/*.test.mjs',
     ],
     restoreMocks: true,
   },

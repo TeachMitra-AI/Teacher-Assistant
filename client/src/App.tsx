@@ -129,8 +129,8 @@ function AppRoutes() {
       {SLIDES_ENABLED && <Route path="/slides/new" element={<SlidesGeneratorPage preferences={preferences} />} />}
       {SLIDES_ENABLED && <Route path="/slides/:id/edit" element={<SlideEditorPage preferences={preferences} />} />}
       <Route path="/settings" element={<SettingsPage preferences={preferences} />} />
-      <Route path="/terms" element={<TermsOfServicePage />} />
-      <Route path="/privacy" element={<PrivacyPolicyPage />} />
+      <Route path="/terms" element={<TermsOfServicePage signedIn />} />
+      <Route path="/privacy" element={<PrivacyPolicyPage signedIn />} />
       <Route path="/schedule-demo" element={<ScheduleDemoPage signedIn />} />
       <Route path="/schedule-demo/manage" element={<ManageBookingPage signedIn />} />
       {/* Same public pages for a signed-in visitor (e.g. from a search result), with the call to action pointing at the real feature. */}

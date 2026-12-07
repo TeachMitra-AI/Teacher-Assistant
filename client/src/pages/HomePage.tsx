@@ -498,7 +498,7 @@ export default function HomePage() {
             </button>
             <button
               type="button"
-              className="btn-primary home-header-cta home-register home-desktop-only"
+              className="btn-primary home-header-cta home-register"
               onClick={() => openAuth('register')}
             >
               <span>Register</span>
@@ -783,9 +783,12 @@ export default function HomePage() {
             <div className="home-why-copy home-reveal">
               <span className="home-eyebrow">Why SarasTech</span>
               <h2 className="home-why-label" id="home-problem-heading">
+                Less time preparing, more time teaching
+              </h2>
+              <p className="home-why-lead">
                 Building a lesson plan, worksheet or quiz from scratch, or finding guidance in your own language, takes
                 time most teachers don&rsquo;t have between classes.
-              </h2>
+              </p>
             </div>
             <div className="home-why-panel home-reveal">
               <span className="home-why-icon" aria-hidden="true">

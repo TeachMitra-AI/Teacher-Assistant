@@ -16,7 +16,7 @@ const TOC = [
   { id: 'contact', label: 'Contact' },
 ];
 
-export default function PrivacyPolicyPage() {
+export default function PrivacyPolicyPage({ signedIn = false }: { signedIn?: boolean }) {
   useDocumentMeta({
     title: 'Privacy Policy — SarasTech Teacher Assistant',
     description:
@@ -26,6 +26,7 @@ export default function PrivacyPolicyPage() {
 
   return (
     <LegalLayout
+      signedIn={signedIn}
       icon={Lock}
       title="Privacy Policy"
       intro="What the SarasTech Teacher Assistant collects, why, and how it's protected."

@@ -123,6 +123,19 @@ html[data-site='public'][data-theme='dark'] {
 :where(html[data-site='public'])[data-theme='dark'] .demo-success-badge { background: var(--primary); border-color: var(--primary); }
 :where(html[data-site='public'])[data-theme='dark'] .home-hero-visual-send:hover { background: var(--primary-hover); }
 
+/* ================= demo booking dates ================= */
+/* index.css lays the dates out as one sideways-scrolling row, which showed a raw scrollbar. Wrap them into a grid instead, so
+   every date is visible at once. */
+:where(html[data-site='public']) .demo-date-strip {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); overflow-x: visible; padding-bottom: 0;
+}
+:where(html[data-site='public']) .demo-date-chip { justify-content: center; padding-inline: 0.4rem; }
+/* Phones: drop the repeated calendar icon so two dates still fit side by side. */
+@media (max-width: 480px) {
+  :where(html[data-site='public']) .demo-date-strip { grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr)); }
+  :where(html[data-site='public']) .demo-date-chip svg { display: none; }
+}
+
 /* ================= pink accent ================= */
 :where(html[data-site='public']) .home-kicker { background: var(--accent-soft); color: var(--accent); }
 :where(html[data-site='public'])[data-theme='dark'] .home-kicker { color: var(--accent); }
@@ -132,7 +145,7 @@ html[data-site='public'][data-theme='dark'] {
 :where(html[data-site='public'])[data-theme='dark'] .home-tour-play { box-shadow: 0 10px 30px rgba(134, 94, 244, 0.35), 0 0 0 8px rgba(255, 255, 255, 0.12); }
 
 /* ================= header: shared by the homepage and the public content pages =================
-   No `display` on .btn-text / .home-register here: index.css hides them below 900px and this block would outweigh that. */
+   No `display` on .btn-text here: index.css hides it below 900px and this block would outweigh that. */
 html[data-site='public'] .home-header-bar { background: var(--surface); border-bottom: 1px solid var(--border); font-family: var(--font-brand); }
 html[data-site='public'] .home-header-bar--scrolled { box-shadow: 0 8px 24px rgba(43, 33, 113, 0.09); }
 html[data-site='public'][data-theme='dark'] .home-header-bar--scrolled { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
@@ -176,6 +189,32 @@ html[data-site='public'] :is(.home-header, .home-mobile-menu) .home-register:is(
 }
 html[data-site='public'][data-theme='dark'] :is(.home-header, .home-mobile-menu) .home-register:is(:hover, :focus-visible) > span {
   background-image: linear-gradient(90deg, #a9a6ff, #f68cc2);
+}
+/* Narrowest widths that still show the full nav (the menu button takes over at 900px): everything tightens so Register keeps the
+   header's right inset. The content pages have the longest link labels and set the limit. */
+@media (min-width: 901px) and (max-width: 1023px) {
+  html[data-site='public'] .home-header { gap: 0.75rem; }
+  html[data-site='public'] .home-header .home-brand { gap: 0.4rem; }
+  html[data-site='public'] .home-header .home-brand-logo { width: 34px; height: 34px; }
+  html[data-site='public'] .home-header .home-brand-name { font-size: 1.2rem; }
+  html[data-site='public'] .home-header .home-nav { gap: 0.8rem; }
+  html[data-site='public'] .home-header .home-nav-link { font-size: 0.875rem; }
+  html[data-site='public'] .home-header .home-header-actions { gap: 0.25rem; }
+  html[data-site='public'] .home-header .btn-text { font-size: 0.875rem; padding-inline: 0.5rem; }
+  html[data-site='public'] .home-header .home-register { font-size: 0.875rem; padding-inline: 14px; }
+}
+/* Phones: Register stays in the header beside the menu button, so there is an action on the first screen. The brand tightens to
+   make room, and on the narrowest screens only the logo shows (its alt text still names the site). */
+@media (max-width: 480px) {
+  html[data-site='public'] .home-header { gap: 0.5rem; padding: 0.7rem 0.75rem; }
+  html[data-site='public'] .home-header .home-brand { gap: 0.4rem; }
+  html[data-site='public'] .home-header .home-brand-logo { width: 34px; height: 34px; }
+  html[data-site='public'] .home-header .home-brand-name { font-size: 1.15rem; }
+  html[data-site='public'] .home-header .home-header-actions { gap: 0.4rem; }
+  html[data-site='public'] .home-header .home-register { font-size: 0.875rem; padding-inline: 14px; }
+}
+@media (max-width: 359px) {
+  html[data-site='public'] .home-header .home-brand-name { display: none; }
 }
 @media (forced-colors: active) {
   html[data-site='public'] .home-header :is(.home-brand-name, .home-nav-link, .home-register > span) { background: none; -webkit-text-fill-color: currentColor; }
