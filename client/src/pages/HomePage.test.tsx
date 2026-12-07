@@ -198,6 +198,15 @@ describe('HomePage Bihar Startup recognition', () => {
   });
 });
 
+describe('HomePage schools section', () => {
+  test('keeps the demo booking link and offers registration beside it', () => {
+    const { container } = renderHome();
+    const section = within(container.querySelector('#schools') as HTMLElement);
+    expect(section.getByRole('link', { name: 'Schedule a Call' })).toHaveAttribute('href', '/schedule-demo');
+    expect(section.getByRole('button', { name: 'Register Now' })).toBeInTheDocument();
+  });
+});
+
 describe('HomePage hero product preview', () => {
   test('keeps the headline, supporting copy, badge and both CTAs', () => {
     const { container } = renderHome();
@@ -205,8 +214,8 @@ describe('HomePage hero product preview', () => {
     const h = within(hero);
     expect(h.getByRole('heading', { level: 1 }).textContent).toBe('Your AI Teaching Assistant for Everyday Classrooms');
     expect(hero.textContent).toContain('Ask a question and get a classroom-ready lesson plan, worksheet or quiz, in English or your regional language.');
-    expect(hero.textContent).toContain('Made for teachers in India');
-    expect(h.getByRole('button', { name: /Get Started/ })).toBeInTheDocument();
+    expect(hero.textContent).toContain('Made for teachers');
+    expect(h.getByRole('button', { name: /Register/ })).toBeInTheDocument();
     expect(h.getByRole('link', { name: /Watch the 30-sec tour/ })).toHaveAttribute('href', '#see-it-in-action');
   });
 

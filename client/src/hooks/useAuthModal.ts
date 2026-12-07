@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Mode } from '../components/AuthForm';
 
-// Sign In / Get Started open the auth form in a pop-up over a public page instead of navigating to /login (components/AuthModal).
+// Sign In / Register open the auth form in a pop-up over a public page instead of navigating to /login (components/AuthModal).
 // Opening pushes a history entry so Back closes the modal instead of leaving the site, as HomePage does inline.
 export function useAuthModal() {
   const [authMode, setAuthMode] = useState<Mode | null>(null);

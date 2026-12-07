@@ -118,14 +118,14 @@ describe('ContentPage', () => {
     const page = CONTENT_PAGES.find((p) => p.path === '/ai-worksheet-generator')!;
 
     const out = renderPage(page, false);
-    expect(screen.getAllByRole('button', { name: /Get Started/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Register/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: new RegExp(page.appLabel) })).toBeNull();
     out.unmount();
 
     renderPage(page, true);
     const links = screen.getAllByRole('link', { name: new RegExp(page.appLabel) });
     expect(links[0]).toHaveAttribute('href', page.appPath);
-    expect(screen.queryByRole('button', { name: /Get Started/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Register/ })).toBeNull();
   });
 });
 

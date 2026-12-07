@@ -30,6 +30,7 @@ import type { Mode } from '../components/AuthForm';
 import { FooterSeoColumns } from '../components/PublicSiteChrome';
 import { SocialLinks } from '../components/SocialLinks';
 import { AnnouncementBar } from '../components/AnnouncementBar';
+import { ANNOUNCEMENT_BAR_ENABLED } from '../announcements';
 import { ProductShot } from '../components/ProductShot';
 import { HomeTour } from '../components/HomeTour';
 import { buildHomeGraph } from '../seo/schema';
@@ -195,7 +196,7 @@ const FAQ_CATEGORIES = [
       {
         question: 'How do I sign up?',
         answer:
-          'Choose Get Started and create a teacher account with your email and a password, or with Google. If you forget your password, you can reset it by email.',
+          'Choose Register and create a teacher account with your email and a password, or with Google. If you forget your password, you can reset it by email.',
       },
       {
         question: 'Is there a SarasTech Android app?',
@@ -359,7 +360,7 @@ export default function HomePage() {
     };
   }, []);
 
-  // Sign In / Get Started open the auth form in a pop-up (components/AuthModal) instead of navigating to /login. Opening pushes
+  // Sign In / Register open the auth form in a pop-up (components/AuthModal) instead of navigating to /login. Opening pushes
   // a history entry so Back closes the modal and lands here instead of leaving the site.
   const [authMode, setAuthMode] = useState<Mode | null>(null);
   const openAuth = (mode: Mode) => {
@@ -413,8 +414,16 @@ export default function HomePage() {
   // The header picks up a shadow past the hero so the sticky bar "lifts" off the content. Passive listener, no rAF: it only toggles a boolean.
   const [headerScrolled, setHeaderScrolled] = useState(false);
   const [faqCategoryId, setFaqCategoryId] = useState(FAQ_CATEGORIES[0].id);
+  // The nav marks the last linked section whose top has passed under the header; none while still in the hero.
+  const [activeHref, setActiveHref] = useState<string | null>(null);
   useEffect(() => {
-    const handleScroll = () => setHeaderScrolled(window.scrollY > 8);
+    const handleScroll = () => {
+      setHeaderScrolled(window.scrollY > 8);
+      const passed = NAV_LINKS.map((link) => ({ href: link.href, top: document.querySelector(link.href)?.getBoundingClientRect().top }))
+        .filter((s): s is { href: string; top: number } => s.top !== undefined && s.top <= 120)
+        .sort((a, b) => b.top - a.top);
+      setActiveHref(passed[0]?.href ?? null);
+    };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
@@ -450,7 +459,7 @@ export default function HomePage() {
 
   return (
     <div className="home-page" ref={pageRef}>
-      <AnnouncementBar />
+      {ANNOUNCEMENT_BAR_ENABLED && <AnnouncementBar />}
       <div ref={headerBarRef} className={`home-header-bar${headerScrolled ? ' home-header-bar--scrolled' : ''}`}>
         <header className="home-header">
           <Link to="/" className="home-brand">
@@ -460,7 +469,12 @@ export default function HomePage() {
 
           <nav className="home-nav" aria-label="Primary">
             {NAV_LINKS.map((link) => (
-              <a key={link.href} href={link.href} className="home-nav-link">
+              <a
+                key={link.href}
+                href={link.href}
+                className="home-nav-link"
+                aria-current={activeHref === link.href ? 'location' : undefined}
+              >
                 {link.label}
               </a>
             ))}
@@ -484,10 +498,10 @@ export default function HomePage() {
             </button>
             <button
               type="button"
-              className="btn-primary home-header-cta home-desktop-only"
+              className="btn-primary home-header-cta home-register home-desktop-only"
               onClick={() => openAuth('register')}
             >
-              Get Started
+              <span>Register</span>
             </button>
             <button
               type="button"
@@ -518,13 +532,13 @@ export default function HomePage() {
             {/* Primary action first, above the quieter Sign In. */}
             <button
               type="button"
-              className="btn-primary"
+              className="btn-primary home-register"
               onClick={() => {
                 closeMenu();
                 openAuth('register');
               }}
             >
-              Get Started
+              <span>Register</span>
             </button>
             <button
               type="button"
@@ -574,16 +588,18 @@ export default function HomePage() {
           <div className="home-hero-inner">
             <span className="home-kicker">
               <Sparkles size={13} aria-hidden="true" />
-              Made for teachers in India
+              Made for teachers
             </span>
-            <h1 id="home-hero-heading">Your AI Teaching Assistant for Everyday Classrooms</h1>
+            <h1 id="home-hero-heading">
+              Your <span>AI Teaching Assistant</span> for Everyday <span>Classrooms</span>
+            </h1>
             <p className="home-hero-subtitle">
               Ask a question and get a classroom-ready lesson plan, worksheet or quiz, in English or your regional
               language.
             </p>
             <div className="home-hero-cta">
               <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
-                Get Started
+                Register
                 <ArrowRight size={18} aria-hidden="true" />
               </button>
               {/* Sign In already lives in the header, mobile menu, closing band and footer, so the hero's second action shows what
@@ -916,7 +932,8 @@ export default function HomePage() {
 
         {/* For Schools & Organizations: the one B2B surface on a self-serve signup page. Placed before the closing sections
             because a visitor here has already seen the product working, so this is where a school or org evaluator is qualified. */}
-        <section className="home-section" id="schools" aria-labelledby="home-schools-heading">
+        {/* Full-width photo with a centred glass panel (see public-home.css). */}
+        <section className="home-schools" id="schools" aria-labelledby="home-schools-heading">
           <div className="home-schools-card home-reveal">
             <div className="home-schools-copy">
               <span className="home-eyebrow">For Schools &amp; Organizations</span>
@@ -926,10 +943,15 @@ export default function HomePage() {
                 organization? Talk to the SarasTech team and see the real product on a call.
               </p>
             </div>
-            <Link to="/schedule-demo" className="btn-primary home-schools-cta">
-              <span>Schedule a Call</span>
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
+            <div className="home-schools-actions">
+              <Link to="/schedule-demo" className="btn-primary home-schools-cta">
+                <span>Schedule a Call</span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+              <button type="button" className="home-schools-register" onClick={() => openAuth('register')}>
+                Register Now
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1012,16 +1034,16 @@ export default function HomePage() {
               your language.
             </p>
             <div className="home-hero-cta">
-              <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
-                <span>Get Started</span>
-                <ArrowRight size={18} aria-hidden="true" />
-              </button>
               <button
                 type="button"
                 className="btn-outline home-cta-outline-inverse"
                 onClick={() => openAuth('login')}
               >
                 Sign In
+              </button>
+              <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
+                <span>Register</span>
+                <ArrowRight size={18} aria-hidden="true" />
               </button>
             </div>
           </div>
