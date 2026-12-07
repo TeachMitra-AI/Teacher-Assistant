@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
     "@react-oauth/google": "^0.13.5",
     "i18next": "^26.4.7",
     "katex": "^0.16.47",

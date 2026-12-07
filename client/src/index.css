@@ -6186,7 +6186,8 @@ html:has(.home-page) { scroll-behavior: smooth; }
 .home-mobile-menu .btn-primary { justify-content: center; margin-top: 0.75rem; }
 
 /* ================= HERO ================= */
-/* Centered hero: a big statement headline over a full-width product-preview panel. Not `overflow: hidden` on .home-hero (nothing
+/* Hero: a centred headline over a full-width product-preview panel on tablet and phone; two columns (copy | panel) from 1024px, see the
+   desktop block after the preview rules. Not `overflow: hidden` on .home-hero (nothing
    needs it, and it would clip anything overlapping the bottom edge); the glow/dot decoration gets its own backdrop layer with its own clip. */
 .home-hero { position: relative; padding: 3.5rem 1.5rem 0; text-align: center; }
 /* The backdrop's transform is set inline by HomePage.tsx's mousemove handler (a cursor parallax on the glow); this transition makes
@@ -6652,6 +6653,53 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
 }
 .home-hero-visual-send:hover { background: var(--orange-dark); }
 .home-hero-visual-send:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+/* Class / subject tags above a Coach reply, as in the real app's answers. */
+.home-hero-visual-chips { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: -0.2rem; }
+.home-hero-visual-chip {
+  font-size: 0.72rem; font-weight: 600; line-height: 1.4; color: var(--text-muted);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.6rem;
+}
+/* Switcher for the sample exchanges where the sidebar is hidden (phones; shown in the 640px block below). */
+.home-hero-visual-tabs { display: none; }
+.home-hero-visual-tab {
+  font: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer; color: var(--text-muted);
+  background: none; border: 1px solid var(--border); border-radius: 999px; padding: 0.25rem 0.7rem;
+}
+.home-hero-visual-tab[aria-current='true'] { color: var(--accent-text); background: var(--orange-soft); border-color: var(--orange); }
+[data-theme='dark'] .home-hero-visual-tab[aria-current='true'] { color: var(--amber); }
+.home-hero-visual-tab:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+/* Desktop and laptop (1024px+): copy on the left, the live product panel on the right and inside the first viewport, instead of a
+   centred headline with the panel pushed below the fold. Padding on the section (not a max-width) keeps the backdrop full-bleed. */
+@media (min-width: 1024px) {
+  .home-hero {
+    display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "copy visual" "points visual"; column-gap: clamp(2rem, 4vw, 4rem); align-items: start;
+    /* Same content edges as the Seed Fund band above (1180px wide, 1.5rem inset), so the two read as one column. */
+    padding-inline: max(1.5rem, calc((100% - 1180px) / 2 + 1.5rem)); text-align: left;
+  }
+  .home-hero-inner { grid-area: copy; max-width: none; margin: 0; }
+  .home-hero-inner .home-kicker { margin-bottom: 1rem; }
+  .home-hero-inner h1 { font-size: clamp(2.1rem, 3.3vw, 3rem); line-height: 1.05; margin-bottom: 1rem; }
+  .home-hero-subtitle { margin: 0 0 1.4rem; max-width: 42ch; font-size: 1.05rem; }
+  .home-hero .home-hero-cta { justify-content: flex-start; margin-bottom: 0; }
+  .home-hero-points { grid-area: points; justify-content: flex-start; margin-top: 1.5rem; }
+  .home-hero-visual-wrap { grid-area: visual; max-width: none; margin: 0 0 1.5rem; padding: 0; }
+  .home-hero-visual { padding: 1.2rem 1.4rem 1.5rem; }
+  .home-hero-visual-body { min-height: 400px; gap: 1rem; }
+  .home-hero-visual-sidebar { width: 166px; padding-right: 0.9rem; }
+  .home-hero-visual-sidebar--collapsed { width: 40px; }
+}
+/* Phones: the panel gets the full content width (the wrapper's own padding doubled the gutter and left a 209px panel at 320px), the
+   headline and intro step down so the panel starts sooner, and the switcher above the chat replaces the hidden sidebar. */
+@media (max-width: 640px) {
+  .home-hero-visual-wrap { padding: 0; }
+  .home-hero-visual { padding: 1rem 0.95rem 1.2rem; }
+  .home-hero-visual-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .home-hero-inner h1 { font-size: clamp(1.9rem, 8.4vw, 2.3rem); margin-bottom: 1rem; }
+  .home-hero-subtitle { font-size: 1.02rem; margin-bottom: 1.5rem; }
+  .home-hero-cta { margin-bottom: 1.5rem; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .home-hero-glow-a, .home-hero-glow-b, .home-hero-glow-c { animation: none; }
