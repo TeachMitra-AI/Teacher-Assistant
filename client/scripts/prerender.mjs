@@ -34,6 +34,7 @@ import { createServer } from 'vite';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { prerenderServerConfig } from './prerender-server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientRoot = path.resolve(__dirname, '..');
@@ -95,15 +96,7 @@ function installBrowserGlobals(dom) {
 async function main() {
   const shellHtml = await readFile(path.join(distDir, 'index.html'), 'utf8');
 
-  const vite = await createServer({
-    root: clientRoot,
-    // No dev server is ever served to a browser here — middlewareMode skips
-    // the HTTP listener, and hmr:false skips the HMR websocket (which,
-    // without a real server for it to attach to, otherwise tries to open its
-    // own and can collide with a port already in use).
-    server: { middlewareMode: true, hmr: false },
-    appType: 'custom',
-  });
+  const vite = await createServer(prerenderServerConfig(clientRoot));
 
   const { CONTENT_PAGES, SITEMAP_ENTRIES } = await vite.ssrLoadModule('/src/seo/pages.ts');
   const { buildSitemapXml } = await vite.ssrLoadModule('/src/seo/sitemap.ts');
