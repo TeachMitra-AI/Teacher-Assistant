@@ -1,9 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, type LucideIcon } from 'lucide-react';
+import { PublicFooter, PublicHeader } from './PublicSiteChrome';
+import AuthModal from './AuthModal';
+import { useAuthModal } from '../hooks/useAuthModal';
+import { usePreferences } from '../hooks/usePreferences';
 
-// Shared chrome for the standalone Terms / Privacy pages (index.css .legal-*), opened in their own tab from ProfileMenu's
-// "Learn more" flyout, so smooth-scrolling for the table-of-contents anchors is scoped to this tab.
+// Shared chrome for the Terms / Privacy pages (index.css .legal-*). Signed-out visitors get the public site's header and footer.
+// Signed-in users reach these in their own tab from ProfileMenu's "Learn more" flyout and get a slim bar with "Back to app".
+// Smooth-scrolling for the table-of-contents anchors is scoped to this tab.
 export interface TocEntry {
   id: string;
   label: string;
@@ -16,11 +21,14 @@ interface LegalLayoutProps {
   updated: string;
   toc: TocEntry[];
   otherDoc: { to: string; label: string };
+  signedIn?: boolean;
   children: ReactNode;
 }
 
-export default function LegalLayout({ icon: Icon, title, intro, updated, toc, otherDoc, children }: LegalLayoutProps) {
+export default function LegalLayout({ icon: Icon, title, intro, updated, toc, otherDoc, signedIn = false, children }: LegalLayoutProps) {
   const navigate = useNavigate();
+  const { theme, toggleTheme } = usePreferences();
+  const { authMode, openAuth, closeAuth } = useAuthModal();
 
   useEffect(() => {
     document.documentElement.style.scrollBehavior = 'smooth';
@@ -77,19 +85,23 @@ export default function LegalLayout({ icon: Icon, title, intro, updated, toc, ot
   }, [toc]);
 
   return (
-    <div className="legal-page">
-      <header className="legal-topbar">
-        <Link to="/" className="brand" aria-label="SarasTech — home">
-          <img src="/logo.png" alt="" className="brand-logo" aria-hidden="true" />
-          <span className="brand-text">
-            <strong className="brand-title">SarasTech</strong>
-            <span className="brand-sub">Teacher Assistant</span>
-          </span>
-        </Link>
-        <button type="button" className="legal-back" onClick={handleBackToApp}>
-          <ArrowLeft size={15} aria-hidden="true" /> Back to app
-        </button>
-      </header>
+    <div className={signedIn ? 'legal-page' : 'legal-page home-page seo-page'}>
+      {signedIn ? (
+        <header className="legal-topbar">
+          <Link to="/" className="brand" aria-label="SarasTech — home">
+            <img src="/logo.png" alt="" className="brand-logo" aria-hidden="true" />
+            <span className="brand-text">
+              <strong className="brand-title">SarasTech</strong>
+              <span className="brand-sub">Teacher Assistant</span>
+            </span>
+          </Link>
+          <button type="button" className="legal-back" onClick={handleBackToApp}>
+            <ArrowLeft size={15} aria-hidden="true" /> Back to app
+          </button>
+        </header>
+      ) : (
+        <PublicHeader theme={theme} toggleTheme={toggleTheme} signedIn={false} onOpenAuth={openAuth} />
+      )}
 
       <div className="legal-hero">
         <div className="legal-hero-icon"><Icon size={24} aria-hidden="true" /></div>
@@ -125,6 +137,13 @@ export default function LegalLayout({ icon: Icon, title, intro, updated, toc, ot
           Looking for the other policy? <Link to={otherDoc.to}>{otherDoc.label}</Link>
         </p>
       </footer>
+
+      {!signedIn && (
+        <>
+          <PublicFooter signedIn={false} onOpenAuth={openAuth} />
+          <AuthModal open={authMode !== null} mode={authMode ?? 'login'} theme={theme} onClose={closeAuth} />
+        </>
+      )}
     </div>
   );
 }

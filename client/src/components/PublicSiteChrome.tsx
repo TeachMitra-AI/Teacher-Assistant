@@ -58,7 +58,7 @@ export function PublicHeader({ theme, toggleTheme, signedIn, onOpenAuth }: Heade
               </button>
               <button
                 type="button"
-                className="btn-primary home-header-cta home-register home-desktop-only"
+                className="btn-primary home-header-cta home-register"
                 onClick={() => onOpenAuth('register')}
               >
                 <span>Register</span>

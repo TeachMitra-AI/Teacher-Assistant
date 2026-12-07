@@ -89,7 +89,8 @@
 
 /* ================= why: an editorial statement beside one answer ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-grid { grid-template-columns: 1.25fr 1fr; gap: clamp(2.5rem, 6vw, 5.5rem); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-label { font-size: clamp(1.55rem, 1rem + 1.7vw, 2.25rem); font-weight: 500; line-height: 1.32; letter-spacing: -0.008em; margin: 0; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-label { font-size: clamp(1.85rem, 1.25rem + 1.9vw, 2.6rem); line-height: 1.14; letter-spacing: -0.012em; max-width: 18ch; margin: 0 0 1.1rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-lead { font-size: 1.15rem; line-height: 1.65; color: var(--text-muted); max-width: 48ch; margin: 0; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel { border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 12px; box-shadow: none; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel:hover { transform: none; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel h3 { font-size: 1.45rem; }

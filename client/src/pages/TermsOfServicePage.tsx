@@ -16,7 +16,7 @@ const TOC = [
   { id: 'contact', label: 'Contact' },
 ];
 
-export default function TermsOfServicePage() {
+export default function TermsOfServicePage({ signedIn = false }: { signedIn?: boolean }) {
   useDocumentMeta({
     title: 'Terms of Service — SarasTech Teacher Assistant',
     description:
@@ -26,6 +26,7 @@ export default function TermsOfServicePage() {
 
   return (
     <LegalLayout
+      signedIn={signedIn}
       icon={ScrollText}
       title="Terms of Service"
       intro="The rules for using the SarasTech Teacher Assistant, in plain language."
