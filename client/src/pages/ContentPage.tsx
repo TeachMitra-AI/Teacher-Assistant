@@ -144,7 +144,7 @@ export default function ContentPage({ page, signedIn = false }: { page: ContentP
     </Link>
   ) : (
     <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
-      Get Started
+      Register
       <ArrowRight size={18} aria-hidden="true" />
     </button>
   );
@@ -249,7 +249,7 @@ export default function ContentPage({ page, signedIn = false }: { page: ContentP
               ) : (
                 <>
                   <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
-                    Get Started
+                    Register
                     <ArrowRight size={18} aria-hidden="true" />
                   </button>
                   <button

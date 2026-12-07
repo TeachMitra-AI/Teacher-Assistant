@@ -139,11 +139,11 @@ describe('HomeTour', () => {
     expect(getVideo(container)).toHaveAttribute('poster', '/product/sarastech-tour-light.webp');
   });
 
-  test('keeps the page CTAs: Get Started opens sign-up, See how it works anchors to the steps', () => {
+  test('keeps the page CTAs: Register opens sign-up, See how it works anchors to the steps', () => {
     const onGetStarted = vi.fn();
     render(<HomeTour theme="light" onGetStarted={onGetStarted} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /get started/i }));
+    fireEvent.click(screen.getByRole('button', { name: /register/i }));
     expect(onGetStarted).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('link', { name: /see how it works/i })).toHaveAttribute('href', '#how-it-works');
   });

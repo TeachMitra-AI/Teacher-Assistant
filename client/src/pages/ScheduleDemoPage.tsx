@@ -71,7 +71,7 @@ export default function ScheduleDemoPage({ signedIn = false }: { signedIn?: bool
                 </Link>
               ) : (
                 <button type="button" className="auth-link" onClick={() => openAuth('register')}>
-                  Get Started
+                  Register
                 </button>
               )}{' '}
               takes seconds.

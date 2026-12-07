@@ -288,7 +288,7 @@ export function HomeTour({ theme, onGetStarted }: HomeTourProps) {
 
       <div className="home-tour-cta">
         <button type="button" className="btn-primary home-cta-primary" onClick={onGetStarted}>
-          Get Started
+          Register
           <ArrowRight size={18} aria-hidden="true" />
         </button>
         <a href="#how-it-works" className="btn-outline">

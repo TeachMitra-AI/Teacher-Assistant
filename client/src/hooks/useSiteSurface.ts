@@ -11,7 +11,7 @@ export function useSiteSurface(loading: boolean, signedIn: boolean) {
     const root = document.documentElement;
     if (signedIn) root.removeAttribute('data-site');
     else root.setAttribute('data-site', 'public');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', signedIn ? '#FF6B35' : '#3D32A8');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', signedIn ? '#FF6B35' : '#4F46E5');
     try {
       localStorage.setItem('siteSurface', signedIn ? 'app' : 'public');
     } catch {

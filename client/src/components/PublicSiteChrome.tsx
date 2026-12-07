@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Sun, Moon, Menu, X } from 'lucide-react';
 import type { Mode } from './AuthForm';
 import { ABOUT_PAGE, GUIDE_PAGES, TOOL_PAGES } from '../seo/pages';
@@ -28,9 +28,9 @@ export function PublicHeader({ theme, toggleTheme, signedIn, onOpenAuth }: Heade
 
         <nav className="home-nav" aria-label="Primary">
           {TOOL_PAGES.map((page) => (
-            <Link key={page.path} to={page.path} className="home-nav-link">
+            <NavLink key={page.path} to={page.path} className="home-nav-link">
               {page.shortLabel}
-            </Link>
+            </NavLink>
           ))}
         </nav>
 
@@ -58,10 +58,10 @@ export function PublicHeader({ theme, toggleTheme, signedIn, onOpenAuth }: Heade
               </button>
               <button
                 type="button"
-                className="btn-primary home-header-cta home-desktop-only"
+                className="btn-primary home-header-cta home-register home-desktop-only"
                 onClick={() => onOpenAuth('register')}
               >
-                Get Started
+                <span>Register</span>
               </button>
             </>
           )}
@@ -106,13 +106,13 @@ export function PublicHeader({ theme, toggleTheme, signedIn, onOpenAuth }: Heade
               </button>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn-primary home-register"
                 onClick={() => {
                   closeMenu();
                   onOpenAuth('register');
                 }}
               >
-                Get Started
+                <span>Register</span>
               </button>
             </>
           )}

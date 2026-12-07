@@ -27,6 +27,10 @@ export interface Announcement {
   dismissible?: boolean;
 }
 
+// Master switch for the bar on the home page. Temporarily off; set to true to
+// show it again.
+export const ANNOUNCEMENT_BAR_ENABLED: boolean = false;
+
 export const ANNOUNCEMENTS: readonly Announcement[] = [
   {
     id: 'android-coming-soon',
