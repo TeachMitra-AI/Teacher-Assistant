@@ -21,6 +21,7 @@ import RootErrorScreen from './components/RootErrorScreen';
 import { RouterProvider } from './assistant/RouterProvider';
 import { usePreferences } from './hooks/usePreferences';
 import { useClassroomMode } from './hooks/useClassroomMode';
+import { useSiteSurface } from './hooks/useSiteSurface';
 import { ADMIN_ROLES, GOOGLE_CLIENT_ID, SLIDES_ENABLED } from './config';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -60,6 +61,8 @@ function AppRoutes() {
   const preferences = usePreferences();
   const [classroomMode, setClassroomMode] = useClassroomMode(user?.id);
   const location = useLocation();
+  // Public website theme while signed out, product theme once signed in.
+  useSiteSurface(loading, !!user);
 
   // GA4 page_view per SPA navigation (lib/analytics.ts). The automatic gtag pageview is disabled at init so this covers the
   // first render and every route change, including signed-out to signed-in. No-op if GA wasn't initialized.

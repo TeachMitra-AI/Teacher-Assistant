@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -121,13 +121,18 @@ const CLASSROOM_FACTS = [
 ];
 
 type PreviewMessage = { role: 'user' | 'ai'; text: string };
-type PreviewScenario = { id: string; title: string; messages: PreviewMessage[] };
+// `short` is the label on the phone switcher (the sidebar is hidden there); `chips` are the class/subject tags real Coach answers
+// show above the reply; `lang` marks non-English text for screen readers.
+type PreviewScenario = { id: string; title: string; short: string; chips?: string[]; lang?: string; messages: PreviewMessage[] };
 
-// Three sample exchanges for the hero preview's "Recent" list: illustrative, not live captures, but each answer is factually correct.
+// Sample exchanges for the hero preview's "Recent" list. Most are illustrative, not live captures, but each answer is factually
+// correct. The Hindi one is excerpted word for word from a real Coach answer (public/product/coach-hi-*.png).
 const PREVIEW_SCENARIOS: PreviewScenario[] = [
   {
     id: 'photosynthesis',
     title: 'Explain photosynthesis to Grade 5',
+    short: 'Science',
+    chips: ['Class 3-5', 'Science'],
     messages: [
       { role: 'user', text: 'How do I explain photosynthesis to my Grade 5 class?' },
       {
@@ -139,6 +144,8 @@ const PREVIEW_SCENARIOS: PreviewScenario[] = [
   {
     id: 'fractions',
     title: 'Grade 4 fractions worksheet',
+    short: 'Worksheet',
+    chips: ['Class 3-5', 'Mathematics'],
     messages: [
       { role: 'user', text: 'Can you put together a short worksheet on adding fractions for Grade 4?' },
       {
@@ -150,11 +157,26 @@ const PREVIEW_SCENARIOS: PreviewScenario[] = [
   {
     id: 'monsoon',
     title: 'Classroom activity for monsoon season',
+    short: 'Activity',
     messages: [
       { role: 'user', text: 'Suggest a hands-on classroom activity about the monsoon.' },
       {
         role: 'ai',
         text: 'Try a simple rain-gauge activity: mark a clear jar in centimetres, place it outside, and have students log daily readings on a class chart, then discuss which day had the most rainfall and why.',
+      },
+    ],
+  },
+  {
+    id: 'water-cycle-hi',
+    title: 'कक्षा 5 को जल चक्र कैसे समझाऊँ?',
+    short: 'हिन्दी',
+    chips: ['Class 3-5', 'Science'],
+    lang: 'hi',
+    messages: [
+      { role: 'user', text: 'मैं कक्षा 5 को जल चक्र कैसे समझाऊँ?' },
+      {
+        role: 'ai',
+        text: 'कक्षा 5 के छात्रों को जल चक्र समझाना एक महत्वपूर्ण वैज्ञानिक अवधारणा है। यह मार्गदर्शन आपको इस विषय को प्रभावी ढंग से पढ़ाने में मदद करेगा। शिक्षण रणनीति 1: विस्तृत स्पष्टीकरण और चरण-दर-चरण उदाहरण। एक कहानी सुनाने के तरीके का उपयोग करें, जिसमें पानी की एक बूंद की यात्रा का वर्णन हो।',
       },
     ],
   },
@@ -645,12 +667,40 @@ export default function HomePage() {
                   )}
                 </aside>
                 <div className="home-hero-visual-chat">
+                  {/* Phones only (CSS hides it above 640px): the sidebar is gone there, so this is how the sample exchanges stay reachable. */}
+                  <div className="home-hero-visual-tabs">
+                    {PREVIEW_SCENARIOS.map((scenario) => (
+                      <button
+                        type="button"
+                        key={scenario.id}
+                        className="home-hero-visual-tab"
+                        aria-current={previewScenarioId === scenario.id ? 'true' : undefined}
+                        onClick={() => selectPreviewScenario(scenario.id)}
+                      >
+                        {scenario.short}
+                      </button>
+                    ))}
+                  </div>
                   <div className="home-hero-visual-messages">
                     {previewScenario ? (
                       previewScenario.messages.map((message, i) => (
-                        <p className={`home-hero-visual-msg home-hero-visual-msg--${message.role}`} key={i}>
-                          {message.text}
-                        </p>
+                        <Fragment key={i}>
+                          {message.role === 'ai' && previewScenario.chips && (
+                            <span className="home-hero-visual-chips">
+                              {previewScenario.chips.map((chip) => (
+                                <span className="home-hero-visual-chip" key={chip}>
+                                  {chip}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                          <p
+                            className={`home-hero-visual-msg home-hero-visual-msg--${message.role}`}
+                            lang={previewScenario.lang}
+                          >
+                            {message.text}
+                          </p>
+                        </Fragment>
                       ))
                     ) : (
                       previewSent.length === 0 && (
@@ -877,7 +927,7 @@ export default function HomePage() {
               </p>
             </div>
             <Link to="/schedule-demo" className="btn-primary home-schools-cta">
-              Schedule a Call
+              <span>Schedule a Call</span>
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </div>
@@ -963,7 +1013,7 @@ export default function HomePage() {
             </p>
             <div className="home-hero-cta">
               <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
-                Get Started
+                <span>Get Started</span>
                 <ArrowRight size={18} aria-hidden="true" />
               </button>
               <button

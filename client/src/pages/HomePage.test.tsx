@@ -197,3 +197,42 @@ describe('HomePage Bihar Startup recognition', () => {
     expect(getByRole('heading', { level: 1 }).textContent).toContain('Your AI Teaching Assistant');
   });
 });
+
+describe('HomePage hero product preview', () => {
+  test('keeps the headline, supporting copy, badge and both CTAs', () => {
+    const { container } = renderHome();
+    const hero = container.querySelector('.home-hero') as HTMLElement;
+    const h = within(hero);
+    expect(h.getByRole('heading', { level: 1 }).textContent).toBe('Your AI Teaching Assistant for Everyday Classrooms');
+    expect(hero.textContent).toContain('Ask a question and get a classroom-ready lesson plan, worksheet or quiz, in English or your regional language.');
+    expect(hero.textContent).toContain('Made for teachers in India');
+    expect(h.getByRole('button', { name: /Get Started/ })).toBeInTheDocument();
+    expect(h.getByRole('link', { name: /Watch the 30-sec tour/ })).toHaveAttribute('href', '#see-it-in-action');
+  });
+
+  test('the Recent list includes a Hindi exchange that is marked as Hindi and carries class and subject tags', () => {
+    const { container } = renderHome();
+    const hero = container.querySelector('.home-hero') as HTMLElement;
+    const hindi = Array.from(hero.querySelectorAll<HTMLButtonElement>('.home-hero-visual-sidebar-item')).find((b) =>
+      b.textContent?.includes('जल चक्र'),
+    );
+    expect(hindi).toBeDefined();
+    fireEvent.click(hindi as HTMLButtonElement);
+    const replies = hero.querySelectorAll('.home-hero-visual-msg--ai');
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toHaveAttribute('lang', 'hi');
+    expect(Array.from(hero.querySelectorAll('.home-hero-visual-chip')).map((c) => c.textContent)).toEqual(['Class 3-5', 'Science']);
+  });
+
+  test('the phone switcher offers every exchange and changes the conversation shown', () => {
+    const { container } = renderHome();
+    const hero = container.querySelector('.home-hero') as HTMLElement;
+    const tabs = Array.from(hero.querySelectorAll<HTMLButtonElement>('.home-hero-visual-tab'));
+    expect(tabs.map((t) => t.textContent)).toEqual(['Science', 'Worksheet', 'Activity', 'हिन्दी']);
+    expect(tabs[0]).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(tabs[1]);
+    expect(tabs[1]).toHaveAttribute('aria-current', 'true');
+    expect(tabs[0]).not.toHaveAttribute('aria-current');
+    expect(hero.querySelector('.home-hero-visual-msg--user')?.textContent).toContain('fractions');
+  });
+});

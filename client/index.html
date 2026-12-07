@@ -40,6 +40,8 @@
         try {
           var t = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
           document.documentElement.setAttribute('data-theme', t);
+          // Public-site colours unless the last visit was signed in (hooks/useSiteSurface.ts).
+          if (localStorage.getItem('siteSurface') !== 'app') document.documentElement.setAttribute('data-site', 'public');
           var f = localStorage.getItem('fontScale');
           if (f) document.documentElement.style.setProperty('--font-base', f + 'px');
         } catch (e) {}

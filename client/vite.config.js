@@ -26,6 +26,8 @@ export default defineConfig({
                 navigateFallback: 'index.html',
                 // Workbox's default globs plus KaTeX's woff2 fonts, so maths in an offline Teaching Slides deck keeps its font (Slice 5b).
                 globPatterns: ['**/*.{js,wasm,css,html,woff2}'],
+                // The public homepage's fonts: loaded on demand, never precached for signed-in app users.
+                globIgnores: ['**/source-sans-3-*.woff2', '**/source-serif-4-*.woff2'],
                 runtimeCaching: [
                     {
                         urlPattern: function (_a) {
