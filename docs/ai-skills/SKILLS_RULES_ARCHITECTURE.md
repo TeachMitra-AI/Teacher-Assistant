@@ -31,10 +31,11 @@ mobile/AGENTS.md               mobile/ · Expo 57 docs pointer (pre-existing, un
     mobile.md                  mobile/** · SecureStore, EXPO_PUBLIC_* is public, defer to mobile/AGENTS.md
     testing.md                 test files · rejection paths, no live calls, never weaken assertions
   skills/
-    analyze-change/            manual · read-only analysis → .claude/work/active-change.md handoff (git-ignored)
-    implement-change/          manual · implements only HANDOFF=<id>, runs gates, marks CONSUMED
+    analyze-change/            manual · GitHub issue + comments + images → questions → confirm → task branch → .claude/work/HANDOFF-<date>-<NNN>.md (git-ignored)
+    implement-change/          manual · implements only HANDOFF-<date>-<NNN> on its branch, runs gates, marks CONSUMED
+    local-test/                manual · user runs the app; Chrome verification of the handoff's scenarios; appends to its verification log
     debug-issue/               auto+manual · classify → reproduce → root cause → (fix) → gate
-    review-change/             manual · read-only diff review vs SarasTech invariants; Edit/Write disallowed
+    review-change/             manual · read-only review of branch (committed + uncommitted) vs origin/<base> and its handoffs; commit/push suggestion
     generate-tests/            auto+manual · behaviour model → scenarios incl. 401/403/404/400 → run
   hooks/
     guard-high-impact.mjs      PreToolUse (Bash|PowerShell|Read|Edit|Write|NotebookEdit|Grep): ask/deny on push, main commits, migrations, deploys, deps, secrets
