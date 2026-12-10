@@ -822,7 +822,7 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
                   </>
                 ) : (
                   <div className="response-body workspace-preview exam-paper">
-                    <ExamHeader meta={examMeta} fallbackTitle={title} subject={subject} grade={grade} />
+                    <ExamHeader meta={examMeta} fallbackTitle={title} subject={subject} grade={grade} language={language} />
                     {docInstructions && <p className="question-list-instructions-display">{docInstructions}</p>}
                     <QuestionListEditor questions={structuredQuestions} editable={false} />
                   </div>
@@ -837,7 +837,7 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
                 />
               ) : (
                 <div className="response-body workspace-preview exam-paper">
-                  <ExamHeader meta={examMeta} fallbackTitle={title} subject={subject} grade={grade} />
+                  <ExamHeader meta={examMeta} fallbackTitle={title} subject={subject} grade={grade} language={language} />
                   {/* The letterhead already shows the title/metadata, so the generated preamble is stripped from display, never from the saved content. */}
                   <div dangerouslySetInnerHTML={{ __html: formatResponse(stripAssessmentPreamble(content) || '') }} />
                 </div>

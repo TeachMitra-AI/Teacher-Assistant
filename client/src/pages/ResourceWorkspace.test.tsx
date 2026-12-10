@@ -114,6 +114,21 @@ beforeEach(() => {
   flags.slides = true;
 });
 
+describe('ResourceWorkspace — exam letterhead language', () => {
+  test('a Hindi paper prints its labels, class and subject in Hindi and leaves the content alone', async () => {
+    mockedResources.getResource.mockResolvedValue(structuredResource({ language: 'hi', subject: 'Science' }));
+    const { container } = renderWorkspace();
+    await waitFor(() => expect(container.querySelector('.print-doc .exam-header')).not.toBeNull());
+
+    const header = container.querySelector('.print-doc .exam-header');
+    expect(header).toHaveTextContent('कक्षा: कक्षा 5');
+    expect(header).toHaveTextContent('विषय: विज्ञान');
+    expect(header).toHaveTextContent('अनुक्रमांक:');
+    expect(header).not.toHaveTextContent('Maximum Marks');
+    expect(container.querySelector('.print-doc .print-body')).toHaveTextContent('Answer Key');
+  });
+});
+
 // R4: a slide deck is never opened in the Markdown workspace (typing /library/:id/edit used to do that).
 describe('ResourceWorkspace — slide decks', () => {
   function deck(): LibraryResource {

@@ -290,6 +290,10 @@ as you did to find it. That is the only real check.
 
 ## 10. 🔜 Future task — printed documents still have English headings
 
+**Update, 10 December 2026:** the web exam letterhead (labels and the preset Class and Subject values) is now shown
+in the document's language, at display time only (`client/src/lib/examHeaderLabels.ts`). The translations still need
+checking by a speaker of each language. Everything else below, and the mobile letterhead and PDF, is still open.
+
 **Found:** 15 August 2026, while checking the fix. **Status:** not started —
 waiting on a decision (see the two questions at the end).
 

@@ -12,10 +12,11 @@ import * as cacheLib from '../lib/slidesOfflineCache';
 
 // Slice 5b: the signed-in teacher (switchable per test) and an in-memory stand-in for the IndexedDB deck cache, keyed
 // like the real one (user id + resource id). The real module's IndexedDB paths are covered in slidesOfflineCache.test.ts.
-const { auth, copies } = vi.hoisted(() => ({
-  auth: { user: { id: 'u1' } as { id: string } | null },
-  copies: new Map<string, unknown>(),
-}));
+const { auth, copies, teacher } = vi.hoisted(() => {
+  // An assessment's letterhead reads the teacher's name, school and paper defaults.
+  const teacher = { id: 'u1', name: 'Demo Teacher', school: { name: 'Test School' }, preferences: {} };
+  return { teacher, auth: { user: teacher as { id: string } | null }, copies: new Map<string, unknown>() };
+});
 vi.mock('../auth', () => ({ useAuth: () => ({ user: auth.user }) }));
 vi.mock('../lib/slidesOfflineCache', () => ({
   saveDeckCopy: vi.fn(async (userId: string, r: { id: string }) => { copies.set(`${userId}:${r.id}`, r); }),
@@ -25,7 +26,7 @@ vi.mock('../lib/slidesOfflineCache', () => ({
 }));
 
 beforeEach(() => {
-  auth.user = { id: 'u1' };
+  auth.user = teacher;
   copies.clear();
   vi.mocked(cacheLib.saveDeckCopy).mockClear();
   vi.mocked(cacheLib.removeDeckCopy).mockClear();
@@ -110,6 +111,31 @@ describe('ResourceView — resource types', () => {
   test('an unknown type renders with the General Resource label instead of crashing', async () => {
     renderView('something_new');
     expect(await screen.findByText('General Resource')).toBeInTheDocument();
+  });
+});
+
+describe('ResourceView — quiz and worksheet letterhead', () => {
+  test('a Hindi quiz shows the Hindi letterhead in place of the English preamble', async () => {
+    mockedResources.getResource.mockResolvedValueOnce({
+      id: 'r1', type: 'assessment', title: 'Quiz: Life (Class 1)', grade: 'Class 1', subject: 'Science', language: 'hi',
+      content: '# Quiz: Life (Class 1)\n\n**Grade:** Class 1\n**Subject:** Science\n\n## Questions\n\n1. Q?\n\n## Answer Key\n\n1. A',
+      structured: null, sourceQueryId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as never);
+    const { container } = render(
+      <MemoryRouter initialEntries={['/library/r1']}>
+        <Routes>
+          <Route path="/library/:id" element={<ResourceView preferences={{} as never} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(container.querySelector('.exam-header')).not.toBeNull());
+
+    const paper = container.querySelector('.exam-paper');
+    expect(paper).toHaveTextContent('Test School');
+    expect(paper).toHaveTextContent('कक्षा: कक्षा 1');
+    expect(paper).toHaveTextContent('विषय: विज्ञान');
+    expect(paper).not.toHaveTextContent('Grade:');
+    expect(paper).toHaveTextContent('Answer Key');
   });
 });
 

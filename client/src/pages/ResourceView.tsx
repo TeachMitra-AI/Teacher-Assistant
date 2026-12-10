@@ -4,8 +4,11 @@ import { ArrowLeft, Trash2, Pencil, Copy, Presentation, Play, Printer } from 'lu
 import TopBar from '../components/TopBar';
 import DeckViewer from '../components/slides/DeckViewer';
 import DeckPrintView from '../components/slides/DeckPrintView';
+import ExamHeader from '../components/ExamHeader';
 import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
+import { stripAssessmentPreamble } from '../lib/assessment';
+import { buildInitialExamMeta, parseExamMeta } from '../lib/examMeta';
 import { formatResponse } from '../lib/format';
 import { getResource, deleteResource } from '../lib/resources';
 import { duplicateDeck, parseDeck } from '../lib/slides';
@@ -26,7 +29,8 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { show } = useToast();
-  const userId = useAuth().user?.id;
+  const { user } = useAuth();
+  const userId = user?.id;
 
   const [resource, setResource] = useState<LibraryResource | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,6 +119,14 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
   useEffect(() => {
     if (SLIDES_ENABLED && deck && resource && userId && !offline) void saveDeckCopy(userId, resource);
   }, [deck, resource, userId, offline]);
+
+  // A quiz or worksheet reads as the paper it prints as, with the same letterhead as the Workspace preview: the saved one,
+  // else the teacher's defaults.
+  let examMeta = null;
+  if (resource?.type === 'assessment') {
+    const saved = parseExamMeta(resource.structured);
+    examMeta = Object.keys(saved).length > 0 || !user ? saved : buildInitialExamMeta(user, user.preferences.examPaperDefaults);
+  }
 
   return (
     <div className="page">
@@ -241,6 +253,11 @@ export default function ResourceView({ preferences }: { preferences: ReturnType<
 
             {deck ? (
               <DeckViewer key={resource.id} deck={deck} />
+            ) : examMeta ? (
+              <div className="response-body workspace-preview exam-paper">
+                <ExamHeader meta={examMeta} fallbackTitle={resource.title} subject={resource.subject ?? undefined} grade={resource.grade ?? undefined} language={resource.language} />
+                <div dangerouslySetInnerHTML={{ __html: formatResponse(stripAssessmentPreamble(resource.content || '')) }} />
+              </div>
             ) : (
               <div
                 className="response-body resource-doc-body"
