@@ -584,7 +584,7 @@ export default function ResourceWorkspace({ preferences }: { preferences: Return
                     </>
                   ) : (
                     <div className="response-body workspace-preview exam-paper">
-                      <ExamHeader meta={examMeta} fallbackTitle={form.title} subject={form.subject} grade={form.grade} />
+                      <ExamHeader meta={examMeta} fallbackTitle={form.title} subject={form.subject} grade={form.grade} language={form.language} />
                       {docInstructions && <p className="question-list-instructions-display">{docInstructions}</p>}
                       <QuestionListEditor questions={structuredQuestions} editable={false} />
                     </div>
@@ -601,7 +601,7 @@ export default function ResourceWorkspace({ preferences }: { preferences: Return
                 ) : (
                   <div className={`response-body workspace-preview${isAssessment ? ' exam-paper' : ''}`}>
                     {isAssessment && (
-                      <ExamHeader meta={examMeta} fallbackTitle={form.title} subject={form.subject} grade={form.grade} />
+                      <ExamHeader meta={examMeta} fallbackTitle={form.title} subject={form.subject} grade={form.grade} language={form.language} />
                     )}
                     {/* For an assessment the letterhead shows the title/metadata, so the generated preamble is stripped from display (never from stored content). */}
                     <div dangerouslySetInnerHTML={{ __html: formatResponse((isAssessment ? stripAssessmentPreamble(form.content) : form.content) || '_Nothing to preview yet._') }} />
@@ -698,7 +698,7 @@ export default function ResourceWorkspace({ preferences }: { preferences: Return
         const rawPrintContent = hasAnswerKey && printMode === 'student' ? answerSplit.questions : form.content || '';
         return isAssessment ? (
           <div className="print-doc print-doc--exam" aria-hidden="true">
-            <ExamHeader meta={examMeta} fallbackTitle={form.title} subject={form.subject} grade={form.grade} />
+            <ExamHeader meta={examMeta} fallbackTitle={form.title} subject={form.subject} grade={form.grade} language={form.language} />
             <div className="response-body print-body" dangerouslySetInnerHTML={{ __html: formatResponse(stripAssessmentPreamble(rawPrintContent)) }} />
           </div>
         ) : (

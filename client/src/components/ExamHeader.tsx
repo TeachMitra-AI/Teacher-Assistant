@@ -1,3 +1,4 @@
+import { examHeaderText } from '../lib/examHeaderLabels';
 import type { ExamPaperMeta } from '../types';
 
 // The exam-paper letterhead, laid out like a real school paper (CBSE/State-Board convention): centred school name and title,
@@ -7,14 +8,17 @@ import type { ExamPaperMeta } from '../types';
 // Subject/Class/Maximum Marks always get a fill-in line (core to an exam paper); Date/Time appear only when toggled on, and
 // a toggled-on empty one prints a blank line to fill by hand.
 export default function ExamHeader({
-  meta, fallbackTitle, subject, grade,
+  meta, fallbackTitle, subject, grade, language,
 }: {
   meta: ExamPaperMeta;
   fallbackTitle: string;
   subject?: string;
   grade?: string;
+  language?: string;
 }) {
   const blank = '____________';
+  const text = examHeaderText(language, grade, subject);
+  const { labels } = text;
 
   return (
     <header className="exam-header">
@@ -23,27 +27,27 @@ export default function ExamHeader({
 
       <div className="exam-header-rows">
         <div className="exam-header-row">
-          <span><b>Class:</b> {grade || blank}</span>
-          <span className="exam-header-right"><b>Subject:</b> {subject || blank}</span>
+          <span><b>{labels.class}:</b> {text.grade || blank}</span>
+          <span className="exam-header-right"><b>{labels.subject}:</b> {text.subject || blank}</span>
         </div>
         {(meta.showDate || meta.teacherName) && (
           <div className="exam-header-row">
-            {meta.showDate && <span><b>Date:</b> {meta.date || blank}</span>}
-            {meta.teacherName && <span className="exam-header-right"><b>Teacher:</b> {meta.teacherName}</span>}
+            {meta.showDate && <span><b>{labels.date}:</b> {meta.date || blank}</span>}
+            {meta.teacherName && <span className="exam-header-right"><b>{labels.teacher}:</b> {meta.teacherName}</span>}
           </div>
         )}
         <div className="exam-header-row">
-          {meta.showTime && <span><b>Time:</b> {meta.time || blank}</span>}
-          <span className="exam-header-right"><b>Maximum Marks:</b> {meta.maxMarks || blank}</span>
+          {meta.showTime && <span><b>{labels.time}:</b> {meta.time || blank}</span>}
+          <span className="exam-header-right"><b>{labels.maxMarks}:</b> {meta.maxMarks || blank}</span>
         </div>
         <div className="exam-header-row exam-header-student">
-          <span>Name: ________________________________</span>
-          <span className="exam-header-right">Roll No.: ______________</span>
+          <span>{labels.name}: ________________________________</span>
+          <span className="exam-header-right">{labels.rollNo}: ______________</span>
         </div>
       </div>
 
       {meta.customInstructions && (
-        <p className="exam-header-instructions"><b>General Instructions:</b> {meta.customInstructions}</p>
+        <p className="exam-header-instructions"><b>{labels.generalInstructions}:</b> {meta.customInstructions}</p>
       )}
     </header>
   );
