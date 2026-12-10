@@ -1,7 +1,7 @@
 ---
 name: implement-change
-description: Implement exactly the scope of a READY handoff produced by /analyze-change, identified by HANDOFF=<id>, then run the workspace verification gate. Refuses without a matching handoff ID.
-argument-hint: "HANDOFF=<handoff_id>"
+description: Implement exactly the scope of a READY handoff produced by /analyze-change, identified by its ID (HANDOFF-YYYY-MM-DD-NNN), on the handoff's task branch, then run the workspace verification gate and report. Refuses without a matching handoff ID.
+argument-hint: "HANDOFF-YYYY-MM-DD-NNN"
 disable-model-invocation: true
 ---
 
@@ -11,54 +11,91 @@ Arguments: $ARGUMENTS
 
 ## 1. Validate before touching anything
 
-Stop without editing product files if any check fails, and say which one:
+The ID is the `HANDOFF-YYYY-MM-DD-NNN` token in the arguments. `HANDOFF=<id>` is also
+accepted. Stop without editing product files if any check fails, and say which one:
 
-- The arguments contain `HANDOFF=<id>`. Never infer approval from conversation history or
-  from the file's existence.
-- `.claude/work/active-change.md` exists, `handoff_version` is `1`, and `handoff_id`
-  equals `<id>`.
+- The arguments name an ID. Never infer approval from conversation history or from a
+  file's existence.
+- `.claude/work/<id>.md` exists, its `handoff_version` is `2`, and its `handoff_id` equals `<id>`.
 - `status` is exactly `READY`. Refuse `BLOCKED`, `IN_PROGRESS`, and `CONSUMED`.
-- `Requirement`, `Approach`, and `Required changes` are non-empty, and `Unresolved` holds
-  no blocker.
-- The current branch equals `repo_branch` and `git rev-parse HEAD` equals `repo_head`.
-  On a mismatch, stop. The user can confirm in a new message or rerun `/analyze-change`.
-- The current branch is not `main` (`CLAUDE.md` §5).
+- `Confirmed requirements`, `Approach`, and `Required changes` are non-empty, and
+  `Unresolved` holds no blocker.
+- The current branch equals `repo_branch`, and `git rev-parse HEAD` equals `repo_head`. On a
+  mismatch, stop. The user can confirm in a new message or rerun `/analyze-change`.
+- The current branch is neither `main` nor the handoff's `base_branch` (`CLAUDE.md` §5).
+
+Run `git status --porcelain` and note any uncommitted files that aren't part of this
+handoff. Don't edit, stage, or revert them, and list them in the report.
 
 ## 2. Claim it
 
 Set only the frontmatter `status` to `IN_PROGRESS`, then read it back to confirm. This
-stops one handoff from being consumed twice.
+stops one handoff from being used twice.
 
-## 3. Implement only the handoff
+## 3. Understand before editing
 
-- Every behavioural edit must trace to a numbered item under `Required changes`.
-  `Must preserve` and `Out of scope` are binding.
-- Follow the conventions of the file you edit (`CLAUDE.md` §2) and the path-scoped rules
-  in `.claude/rules/`.
+Read the whole handoff. If `parent_handoff` is set, read the parent as well. Its behaviour
+is binding through **Must preserve**. Read each file under **Files / modules expected to
+change** in full. For any shared component, service, route, or type you will change,
+find its other callers (Grep) and check that they will keep working. If the code no longer
+matches the handoff, stop. Leave the status `IN_PROGRESS` and report what new analysis is
+needed. Don't improvise.
+
+## 4. Implement only the handoff
+
+Every behavioural edit must trace to a numbered item under `Required changes`.
+`Must preserve` and `Out of scope` are binding. Follow `CLAUDE.md` §2, the conventions of
+the file you edit, and the path-scoped rules in `.claude/rules/`. In addition:
+
+- Reuse the existing utilities, components, and patterns. Don't duplicate something that
+  already exists, and don't add a dependency, abstraction, or config knob the task doesn't need.
+- No unrelated refactoring, renaming, or reformatting. No comments or JSDoc unless they
+  explain logic that isn't obvious.
+- Keep API contracts, stored data, and props backward compatible unless a required change
+  says otherwise. Database changes must be additive and safe for existing rows.
+- No hardcoded values where the codebase already has a constant, a config value, or a
+  translation table. Handle the edge cases the handoff lists.
 - Keep or add the rejection-path tests listed under `Security surface`.
-- If the code contradicts the handoff, or you hit a question it doesn't answer, stop.
-  Leave the status `IN_PROGRESS` and report what new analysis is needed. Don't improvise.
-- Dependency changes, migrations, and other actions in `.claude/rules/agent-safety.md` still
-  need the user's confirmation, even inside an approved handoff.
+- Don't edit an existing test to make it pass. If one fails, either the code regressed
+  (fix the code) or a required change deliberately alters that behaviour (update the test
+  and say so in the report).
+- Dependency changes, migrations, and the other actions in `.claude/rules/agent-safety.md`
+  still need the user's confirmation, even inside an approved handoff.
+- If you hit a question the handoff doesn't answer, stop and ask. Don't guess.
 
-## 4. Verify
+## 5. Verify
 
-Run the gate from `CLAUDE.md` §1 for each workspace you touched, plus any specific tests
-the handoff names. Report the real result. If a gate fails, fix the cause within scope.
-Never relax a test or a security control. Review `git diff` and remove incidental edits.
+Run the gate from `CLAUDE.md` §1 for each workspace you touched, plus the tests the
+handoff's **Test strategy** names. If you changed shared code, also run the tests of its
+other callers. Report the real output. If a gate fails, fix the cause within scope. Never
+relax a test or a security control.
 
-## 5. Close
+Then review `git diff`. Every hunk must map to a required change. Remove incidental edits,
+and leave the uncommitted files you noted in §1 untouched. Don't start the app or a
+browser here. That is `/local-test`, after the user has started the app.
 
-If everything passed, set `status: CONSUMED` and add `consumed_at: <ISO-8601>`, then read
-the frontmatter back to confirm. Leave it `IN_PROGRESS` if anything failed. Don't commit
-unless the user asks. Don't delete the handoff. The next `/analyze-change` replaces it.
+## 6. Close
 
-Only if the status is `CONSUMED`, end by suggesting the user run `/review-change` on the
-diff. You can't run it yourself: it is manual-only.
+If everything passed, set `status: CONSUMED`, add `consumed_at: <ISO-8601>`, and read the
+frontmatter back to confirm. Leave it `IN_PROGRESS` if anything failed. Don't commit unless
+the user asks. Don't delete the handoff.
 
-Report:
+## Report
 
-- **Handoff**: the ID and the validation result
-- **Files changed**: each file, with the `Required changes` item it maps to
-- **Verification**: the commands run and their results
-- **Deviations / not verified**: anything you couldn't check (a device run, live Gemini, deploy)
+### Handoff
+The ID, the branch, and the validation result.
+### Implemented
+What now works, against each confirmed requirement.
+### Files changed
+Each file, the `Required changes` item it maps to, and why the change was needed.
+### Tests run
+The commands run and their real results: pass and fail counts, and any failures.
+### Concerns / not verified
+Limitations, deviations, and anything not checked: browser behaviour, a device run, live
+Gemini, deploy. Uncommitted files that weren't part of this task.
+### Next steps
+Only if the status is `CONSUMED`, suggest these. You can't run them yourself: they are
+manual-only.
+
+1. `/local-test <handoff_id>`: start the app locally and verify the change in Chrome.
+2. `/review-change`: review the branch's changes.

@@ -1,8 +1,8 @@
 # SarasTech skills and rules: usage guide
 
 For the SarasTech team, who use **Claude Code only** (v2.1.310 on the reference machine).
-Every path and command below exists in this repository. The current inventory is in
-`SKILLS_RULES_STRUCTURE_REVIEW.md` §4.
+Every path and command below exists in this repository. The current inventory is the
+tree in `docs/ai-skills/SKILLS_RULES_ARCHITECTURE.md`.
 
 ## 1. What goes where
 
@@ -40,7 +40,7 @@ were deliberately left out: `implement-change` plus the path rules `server.md` a
 - Never reuse a built-in name: `code-review`, `security-review`, `review`, `simplify`,
   `init`, and the others listed in `.claude/scripts/validate-guidance.mjs`. Doing so would
   shadow the built-in. That's why the review skill is `review-change`.
-- Keep `SKILL.md` under 500 lines. Today's skills are 55–100 lines.
+- Keep `SKILL.md` under 500 lines. Today's skills are 60–270 lines.
 
 ### 2.3 Format `SKILL.md` (house style, from the nmph reference)
 
@@ -117,9 +117,11 @@ instructions.
 ## 4. Invoking a skill
 
 ```
-/analyze-change Teacher attendance check-out shows the wrong time; server/src/routes/teacherAttendance.js
-/implement-change HANDOFF=3f2c…            # exact ID printed by /analyze-change
-/review-change main
+/analyze-change https://github.com/<owner>/<repo>/issues/12   # or a plain-text description
+/implement-change HANDOFF-2026-12-10-001   # exact ID printed by /analyze-change
+/local-test HANDOFF-2026-12-10-001         # after you start the app; Chrome verification
+/analyze-change FOLLOWUP=HANDOFF-2026-12-10-001 LT-1: header still English on print
+/review-change                             # base defaults to the handoff's base_branch
 /debug-issue test/auth.test.js "refresh rotates" fails
 /generate-tests server/src/lib/asyncHandler.js
 ```
@@ -146,7 +148,7 @@ appends `ARGUMENTS: <text>` instead.
 
 ## 6. How skills hand off work
 
-Nothing chains automatically. One skill never runs another, and the three manual skills
+Nothing chains automatically. One skill never runs another, and the four manual skills
 can't be started by the model. The person runs each step. The only artifact passed between
 skills is the handoff file.
 
@@ -154,24 +156,31 @@ skills is the handoff file.
             ┌──────────────── /debug-issue (or auto) ──── small fix + regression test + gate
             │                         │ larger or security-sensitive fix
             ▼                         ▼  ("suggest /analyze-change <cause>")
- /analyze-change <request> ──► .claude/work/active-change.md  status: READY | BLOCKED
-            │  prints "/implement-change HANDOFF=<id>" only if READY
+ /analyze-change <issue-url | request> [FOLLOWUP=<id>]
+            │  reads issue, comments, images → asks questions (gate 1) → confirms (gate 2)
+            │  fetch → new branch from origin/<base> (asks first if the tree is dirty)
             ▼
- /implement-change HANDOFF=<id> ── validates ID, status, branch, HEAD, not main
+ .claude/work/HANDOFF-<date>-<NNN>.md   status: READY | BLOCKED
+            │  prints "/implement-change <id>" only if READY
+            ▼
+ /implement-change <id> ── validates ID, status, branch, HEAD, not main/base
             │  READY → IN_PROGRESS → (gate passes) → CONSUMED
             │  stays IN_PROGRESS if blocked or failed
             ▼
- /review-change [base] ── read-only report; fixes go back through /analyze-change
+ /local-test <id> ── user starts the app → Chrome checks → verification log in the handoff
+            │  issues? → /analyze-change FOLLOWUP=<id> … → /implement-change <new id> → /local-test
+            ▼
+ /review-change [base] ── read-only, branch vs origin/<base> + handoffs → commit/push suggestion
  /generate-tests <target> ── on its own, or after implement for broader coverage
 ```
 
 | Question | Answer |
 | --- | --- |
-| Which skill first? | A change or feature: `/analyze-change`. A defect with unknown cause: `/debug-issue`. A finished diff: `/review-change`. |
-| What passes to the next skill? | Only `.claude/work/active-change.md` (git-ignored): frontmatter `handoff_id`, `status`, `repo_branch`, `repo_head`, plus the sections Requirement … Out of scope. Conclusions only, no code or data. |
-| How does a skill signal done? | `analyze-change` writes `READY` and prints the exact next command. `implement-change` writes `CONSUMED` plus `consumed_at` and suggests `/review-change`. The others end with their `## Report`. |
-| How does the next skill know to stop? | `implement-change` refuses without `HANDOFF=<id>`, or on an ID mismatch, any status other than `READY`, a non-empty Unresolved section, a branch or HEAD that differs from the handoff, or `main`. |
-| More than one change at once? | No. There is one handoff slot, and a new `/analyze-change` replaces it. Finish or abandon the current one first. |
+| Which skill first? | A GitHub task, change, or feature: `/analyze-change`. A defect with unknown cause: `/debug-issue`. A running app to check: `/local-test`. A finished diff: `/review-change`. |
+| What passes to the next skill? | Only `.claude/work/<handoff_id>.md` (git-ignored): frontmatter `handoff_id`, `status`, `task_url`, `task_type`, `parent_handoff`, `base_branch`, `repo_branch`, `repo_head`, plus the sections from Task to Local verification log. Conclusions only, with no code, data, or signed image URLs. |
+| How does a skill signal done? | `analyze-change` writes `READY` and prints the exact next command. `implement-change` writes `CONSUMED` plus `consumed_at` and suggests `/local-test` and `/review-change`. `local-test` appends to the verification log and prints the fixed success line only when every scenario passed. |
+| How does the next skill know to stop? | `implement-change` refuses without an ID, or on an ID mismatch, any status other than `READY`, a non-empty Unresolved section, a branch or HEAD that differs from the handoff, or `main`/`base_branch`. |
+| More than one change at once? | Yes. Each handoff has its own file and ID (`HANDOFF-<date>-<NNN>`, numbered per day). A follow-up links to its parent through `parent_handoff` and stays on the parent's branch. `.claude/work/active-change.md` is the old single slot and is no longer written. |
 
 ## 7. Adding the skill to Git without unrelated files
 

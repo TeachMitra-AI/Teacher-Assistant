@@ -101,8 +101,9 @@ These are verified properties of the current codebase. Don't regress them.
 
 - `.claude/rules/agent-safety.md` always applies. Path-scoped rules in `.claude/rules/`
   load when matching files are touched.
-- Skills in `.claude/skills/`: `/analyze-change` →
-  `/implement-change HANDOFF=<id>`, `/debug-issue`, `/review-change`, `/generate-tests`.
+- Skills in `.claude/skills/`: `/analyze-change <issue-url>` →
+  `/implement-change HANDOFF-<date>-<NNN>` → `/local-test` → `/review-change`, plus
+  `/debug-issue` and `/generate-tests`.
 - `.claude/hooks/guard-high-impact.mjs` (registered in `.claude/settings.json`) asks or
   denies on pushes, migrations, deploys, dependency changes, and secret reads. It fails
   open, so it is a backstop, not the control.
