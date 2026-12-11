@@ -158,6 +158,26 @@ const updateClassSchema = z
   .strict()
   .refine((data) => Object.keys(data).length > 0, { message: 'No fields to update.' });
 
+// A duplicate class is the same name + grade + section, ignoring case and extra whitespace; a missing grade or
+// section counts as blank. Only active classes count, so an archived class never blocks its name.
+function classIdentityKey({ name, grade, section }) {
+  return [name, grade, section].map((v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase()).join('\u0000');
+}
+
+// App-level check, no unique index (issue #5): a concurrent double-submit can still slip a duplicate through.
+async function hasActiveDuplicateClass(teacherId, candidate, excludeClassId) {
+  const key = classIdentityKey(candidate);
+  const classes = await prisma.schoolClass.findMany({
+    where: { teacherId, archived: false, id: { not: excludeClassId } },
+    select: { name: true, grade: true, section: true },
+  });
+  return classes.some((c) => classIdentityKey(c) === key);
+}
+
+function duplicateClassMessage(name) {
+  return `A class named "${name}" with this grade and section already exists.`;
+}
+
 // GET /api/classroom/classes: the caller's own classes. Archived ones are excluded by default (done, not deleted);
 // ?includeArchived=true includes them.
 router.get('/classroom/classes', ...gate, asyncHandler(async (req, res) => {
@@ -172,6 +192,9 @@ router.post('/classroom/classes', ...gate, asyncHandler(async (req, res) => {
   const parsed = createClassSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid class.' });
+  }
+  if (await hasActiveDuplicateClass(req.user.id, parsed.data)) {
+    return res.status(409).json({ error: duplicateClassMessage(parsed.data.name) });
   }
   const created = await prisma.schoolClass.create({
     // Ownership comes from the token. schoolId is denormalized for a possible future rollup but plays no part in access checks.
@@ -193,6 +216,14 @@ router.patch('/classroom/classes/:classId', ...gate, asyncHandler(async (req, re
   }
   const existing = await findOwnedClass(req.params.classId, req.user.id);
   if (!existing) return res.status(404).json({ error: 'Class not found.' });
+  const next = { ...existing, ...parsed.data };
+  // Only when the identity changes or the class is restored: clients resend unchanged fields on every edit, and a
+  // pre-existing duplicate must stay editable.
+  const identityChanged = classIdentityKey(next) !== classIdentityKey(existing);
+  const restoring = existing.archived && !next.archived;
+  if (!next.archived && (identityChanged || restoring) && (await hasActiveDuplicateClass(req.user.id, next, existing.id))) {
+    return res.status(409).json({ error: duplicateClassMessage(next.name) });
+  }
   const updated = await prisma.schoolClass.update({ where: { id: existing.id }, data: parsed.data });
   res.json({ class: classToDto(updated) });
 }));
