@@ -16,12 +16,18 @@ accepted. Stop without editing product files if any check fails, and say which o
 
 - The arguments name an ID. Never infer approval from conversation history or from a
   file's existence.
-- `.claude/work/<id>.md` exists, its `handoff_version` is `2`, and its `handoff_id` equals `<id>`.
+- Handoffs live in the main checkout's `.claude/work/`, also when you work in a worktree:
+  the main checkout is the folder that holds `git rev-parse --path-format=absolute --git-common-dir`.
+  `<work>` below means that `.claude/work/` folder.
+- `<work>/<id>.md` exists, its `handoff_version` is `2`, and its `handoff_id` equals `<id>`.
 - `status` is exactly `READY`. Refuse `BLOCKED`, `IN_PROGRESS`, and `CONSUMED`.
 - `Confirmed requirements`, `Approach`, and `Required changes` are non-empty, and
   `Unresolved` holds no blocker.
 - The current branch equals `repo_branch`, and `git rev-parse HEAD` equals `repo_head`. On a
-  mismatch, stop. The user can confirm in a new message or rerun `/analyze-change`.
+  mismatch, stop. The user can confirm in a new message or rerun `/analyze-change`. If
+  `repo_branch` is checked out in a `.claude/worktrees/<name>` worktree
+  (`git worktree list --porcelain`), work, edit, and run the gates in that worktree, not in
+  the main checkout.
 - The current branch is neither `main` nor the handoff's `base_branch` (`CLAUDE.md` §5).
 
 Run `git status --porcelain` and note any uncommitted files that aren't part of this
@@ -72,7 +78,7 @@ relax a test or a security control.
 
 Then review `git diff`. Every hunk must map to a required change. Remove incidental edits,
 and leave the uncommitted files you noted in §1 untouched. Don't start the app or a
-browser here. That is `/local-test`, after the user has started the app.
+browser here. That is `/local-test`, which starts it with the trusted launcher.
 
 ## 6. Close
 
@@ -97,5 +103,5 @@ Gemini, deploy. Uncommitted files that weren't part of this task.
 Only if the status is `CONSUMED`, suggest these. You can't run them yourself: they are
 manual-only.
 
-1. `/local-test <handoff_id>`: start the app locally and verify the change in Chrome.
+1. `/local-test <handoff_id>`: start the app from this branch's checkout and verify the change in Chrome.
 2. `/review-change`: review the branch's changes.
