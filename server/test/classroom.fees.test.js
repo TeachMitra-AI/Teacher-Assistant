@@ -250,7 +250,7 @@ describe('Classroom Management — fees', () => {
       const link = `/classroom?tab=reports&class=${remindClassId}&period=2026-06`;
       const rows = await prisma.notification.findMany({ where: { recipientId: fx.teacherA.id, type: 'reminder', link } });
       expect(rows).toHaveLength(1);
-      expect(rows[0].message).toMatch(/2 students? still owe fees/);
+      expect(rows[0].message).toBe('2 students still owe fees for June 2026 in "Reminder Class".');
     });
 
     test('a second payment for the same class+period does not send a duplicate reminder', async () => {
@@ -259,6 +259,22 @@ describe('Classroom Management — fees', () => {
       const link = `/classroom?tab=reports&class=${remindClassId}&period=2026-06`;
       const rows = await prisma.notification.findMany({ where: { recipientId: fx.teacherA.id, type: 'reminder', link } });
       expect(rows).toHaveLength(1); // still just the one from the previous test
+    });
+
+    test.each([
+      ['2026-01', 'January 2026'],
+      ['2026-12', 'December 2026'],
+    ])('the reminder for %s names the month, in the singular when one student owes', async (period, monthName) => {
+      const cls = await as(teacherAToken)(
+        request(app).post('/api/classroom/classes').send({ name: `One Student ${period}`, feeAmount: 500 })
+      );
+      const st = await as(teacherAToken)(request(app).post(`/api/classroom/classes/${cls.body.class.id}/students`).send({ name: 'Omar' }));
+      await as(teacherAToken)(request(app).patch(`/api/classroom/students/${st.body.student.id}/fees/${period}`).send({ amount: 200 }));
+
+      const link = `/classroom?tab=reports&class=${cls.body.class.id}&period=${period}`;
+      const rows = await prisma.notification.findMany({ where: { recipientId: fx.teacherA.id, type: 'reminder', link } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].message).toBe(`1 student still owes fees for ${monthName} in "One Student ${period}".`);
     });
 
     test('no reminder is created once nobody owes money any more', async () => {
