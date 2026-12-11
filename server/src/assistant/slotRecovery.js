@@ -1,5 +1,6 @@
 // Fills `grade` and `subject` from the utterance when the teacher plainly said them and the model didn't.
-// Pure code: nothing here reaches the prompt, schema or model, so routing behaviour is unchanged.
+// Pure code: nothing here reaches the router's prompt, schema or model, so routing behaviour is unchanged.
+// /api/coach also uses the recovered grade, which reaches its prompt only as a canonical GRADES value, never raw text.
 // It only picks which short span is worth asking about; canonical values still come from actions/vocab/.
 // Whole-utterance mapping gave false positives ("I have 5 students" -> Class 3-5, "Math teacher" -> Mathematics)
 // and hits shared.js's 120-char normalize cap, so we isolate a few tokens first and map only that.

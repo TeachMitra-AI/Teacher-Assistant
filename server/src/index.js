@@ -15,6 +15,7 @@ const { GeminiKeyPool } = require('./lib/geminiKeyPool');
 const { LANGUAGE_NAMES } = require('./prompts');
 const { normalizeQuery, flagPossibleInjection, detectEmergencyInThread } = require('./safety/inputGuard');
 const { detectRequestedLanguage } = require('./assistant/requestedLanguage');
+const { recoverSlots } = require('./assistant/slotRecovery');
 const { parseIntEnv } = require('./lib/config');
 const { prisma } = require('./lib/db');
 const { sendAiError } = require('./lib/sendAiError');
@@ -615,6 +616,9 @@ async function isWithinClassroomRollout(user, flags) {
   }
 }
 
+// The one slot /api/coach asks recoverSlots for: a grade the question states.
+const COACH_GRADE_DESCRIPTOR = Object.freeze({ slots: [{ name: 'grade', type: 'vocab' }] });
+
 app.post('/api/coach', authRequired, limiter, async (req, res) => {
   // Correlation ID for this AI request: logged with every event and returned to the client so a problem report can quote it. Contains no user data.
   const requestId = crypto.randomUUID();
@@ -675,6 +679,13 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
   const requestedLanguage = detectRequestedLanguage(normalizedQuery);
   const effectiveLanguage = requestedLanguage && LANGUAGE_NAMES[requestedLanguage] ? requestedLanguage : language;
   const languageOverridden = effectiveLanguage !== language;
+
+  // A grade the question states ("explain to a Class 6 student") outranks the context panel for this turn only: the prompt,
+  // the planner, the saved row and the returned context all use it. recoverSlots returns only a canonical GRADES value, and
+  // nothing when two grades disagree, so no question text reaches the instruction.
+  const { recovered } = recoverSlots({ descriptor: COACH_GRADE_DESCRIPTOR, utterance: normalizedQuery });
+  const gradeOverridden = Boolean(recovered.grade) && recovered.grade !== safeContext.grade;
+  if (recovered.grade) safeContext.grade = recovered.grade;
 
   try {
     // Coach memory: the earlier turns of this thread, read from the database (never from the client). Off, or no thread,
@@ -766,6 +777,7 @@ app.post('/api/coach', authRequired, limiter, async (req, res) => {
       ...(history.length > 0 ? { historyTurns: history.length, historyChars: history.reduce((n, e) => n + e.query.length + e.answer.length, 0) } : {}),
       ...(threadEmergency.carried ? { emergencyCarried: true } : {}),
       ...(languageOverridden ? { languageOverridden: true } : {}),
+      ...(gradeOverridden ? { gradeOverridden: true } : {}),
     });
 
     // Persist the query for history + analytics. A failure here must not break
