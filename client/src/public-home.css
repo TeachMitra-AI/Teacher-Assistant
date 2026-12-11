@@ -129,7 +129,6 @@
 
 /* ================= seed fund recognition ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) #seed-fund { padding-block: 2.5rem 0; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-seed-card { border-radius: 16px; }
 
 /* ================= footer ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-footer { background: var(--surface); }
