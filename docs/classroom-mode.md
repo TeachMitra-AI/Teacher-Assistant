@@ -162,7 +162,11 @@ input, ~50 tokens out), and — because both calls fire at once — **adds zero 
 
 ### D8 — Context precedence: the teacher always wins
 For grade / subject / language / classroom type, highest wins:
-1. What the teacher selected in the **Context Bar**
+1. What the teacher selected in the **Context Bar**, except that a single grade the teacher typed in
+   the question ("explain to a Class 6 student") wins over the bar's grade for that turn. It is their
+   own choice too, and the answer is written for it, so the plan must match
+   (sarastech_task issue #2, 2026-12-11). Two grades in the question, or a number with no class word,
+   leave the bar's grade in place.
 2. Their **Settings defaults** (`prefs.defaultGrade`, `defaultSubject`, `defaultLanguage`, …)
 3. What the **planner** read out of the question
 4. Blank

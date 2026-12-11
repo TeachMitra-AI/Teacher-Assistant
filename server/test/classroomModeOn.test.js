@@ -98,9 +98,13 @@ describe('Classroom Mode ON — the route honours every gate', () => {
       expect(res.body.classroom.artifacts).toContain('worksheet');
     });
 
+    // No grade in the question here: one the teacher typed is filled by the route itself, so only this way does the
+    // planner's own reading reach the plan.
+    const noGrade = { ...base, query: 'How do I teach fractions?' };
+
     test('the grade the model returned is canonicalized, not passed through raw', async () => {
       mockRouted({ answer: geminiSuccess(ANSWER), planner: geminiSuccess(PLAN_JSON) });
-      const res = await ask(base);
+      const res = await ask(noGrade);
       // "fourth class" is not one of the app's grades; "Class 4" is.
       expect(res.body.classroom.grade).toBe('Class 4');
       expect(res.body.classroom.subject).toBe('Mathematics');
@@ -108,8 +112,16 @@ describe('Classroom Mode ON — the route honours every gate', () => {
 
     test("the teacher's own grade choice beats the model's (D8)", async () => {
       mockRouted({ answer: geminiSuccess(ANSWER), planner: geminiSuccess(PLAN_JSON) });
-      const res = await ask({ ...base, context: { grade: 'Class 9', subject: 'Science' } });
+      const res = await ask({ ...noGrade, context: { grade: 'Class 9', subject: 'Science' } });
       expect(res.body.classroom.grade).toBe('Class 9');
+      expect(res.body.classroom.subject).toBe('Science');
+    });
+
+    test('a grade the teacher typed in the question beats the context bar, and the plan matches the answer (D8)', async () => {
+      mockRouted({ answer: geminiSuccess(ANSWER), planner: geminiSuccess(PLAN_JSON) });
+      const res = await ask({ ...base, context: { grade: 'Class 9', subject: 'Science' } });
+      expect(res.body.classroom.grade).toBe('Class 4');
+      expect(res.body.context.grade).toBe('Class 4');
       expect(res.body.classroom.subject).toBe('Science');
     });
 
