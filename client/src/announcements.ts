@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Smartphone } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 
 // The site-wide announcement shown by <AnnouncementBar /> at the top of the
 // home page. To change what visitors see, edit this list — nothing else.
@@ -18,7 +18,10 @@ export interface Announcement {
   message: string;
   // Optional shorter copy for narrow screens; falls back to `message`.
   shortMessage?: string;
-  cta: { label: string; href: string };
+  // Optional link. Leave it out when there is nowhere meaningful to send the visitor.
+  cta?: { label: string; href: string };
+  // Optional destination for the whole bar: the message becomes a link covering it.
+  href?: string;
   icon: LucideIcon;
   // ISO date strings, e.g. '2026-11-01'. Both optional.
   startsAt?: string;
@@ -27,17 +30,15 @@ export interface Announcement {
   dismissible?: boolean;
 }
 
-// Master switch for the bar on the home page. Temporarily off; set to true to
-// show it again.
-export const ANNOUNCEMENT_BAR_ENABLED: boolean = false;
+// Master switch for the bar on the home page.
+export const ANNOUNCEMENT_BAR_ENABLED: boolean = true;
 
 export const ANNOUNCEMENTS: readonly Announcement[] = [
   {
-    id: 'android-coming-soon',
-    message: 'SarasTech for Android is coming soon.',
-    shortMessage: 'Android app coming soon',
-    cta: { label: 'Learn more', href: '#android' },
-    icon: Smartphone,
+    id: 'bihar-startup-seed-fund',
+    message: 'Got Seed Fund from Bihar Startup!',
+    href: '#seed-fund',
+    icon: Trophy,
   },
 ];
 

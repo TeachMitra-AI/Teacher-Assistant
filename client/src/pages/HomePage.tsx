@@ -19,8 +19,8 @@ import {
   ArrowUp,
   Search,
   PanelLeft,
-  Smartphone,
   Play,
+  Trophy,
 } from 'lucide-react';
 import { usePreferences } from '../hooks/usePreferences';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -555,28 +555,6 @@ export default function HomePage() {
       </div>
 
       <main>
-        {/* Funding recognition: a full-width editorial masthead between the header and the hero. Wording is deliberately limited to
-            "Seed Fund support" under the Bihar Startup initiative: no amount, date, or grant/equity/partnership claim. No official
-            Bihar Startup logo asset is in the project, so none is drawn; this is typography only. */}
-        <section className="home-recognition" aria-labelledby="home-recognition-heading">
-          <div className="home-recognition-inner">
-            <p className="home-recognition-label">
-              <span className="home-recognition-dot" aria-hidden="true" />
-              Seed Fund Supported
-            </p>
-            <p className="home-recognition-eyebrow">A proud startup milestone</p>
-            <h2 id="home-recognition-heading">
-              Proudly Supported by <span className="home-recognition-accent">Bihar Startup</span>
-            </h2>
-            <div className="home-recognition-detail">
-              <p className="home-recognition-desc">
-                SarasTech has received Seed Fund support under the Bihar Startup initiative, Government of Bihar.
-              </p>
-              <p className="home-recognition-tagline">Empowering Innovation. Transforming Education.</p>
-            </div>
-          </div>
-        </section>
-
         <section className="home-hero" aria-labelledby="home-hero-heading" ref={heroRef}>
           <div className="home-hero-backdrop" aria-hidden="true" ref={backdropRef}>
             <span className="home-hero-glow-c" />
@@ -958,23 +936,21 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="home-section" id="android" aria-labelledby="home-android-heading">
-          <div className="home-android-card home-reveal">
-            <span className="home-android-icon" aria-hidden="true">
-              <Smartphone size={26} strokeWidth={1.8} />
+        {/* Wording is deliberately limited to "Seed Fund support from Bihar Startup": no amount, date, award or government
+            endorsement claim. The announcement bar links here (announcements.ts). */}
+        <section className="home-section" id="seed-fund" aria-labelledby="home-seed-heading">
+          <div className="home-seed-card home-reveal">
+            <span className="home-seed-icon" aria-hidden="true">
+              <Trophy size={28} strokeWidth={1.8} />
             </span>
-            <div className="home-android-copy">
-              <span className="home-android-eyebrow">Coming soon</span>
-              <h2 id="home-android-heading">SarasTech for Android is on the way</h2>
-              <p>
-                We&rsquo;re building the SarasTech Android app so you can use your AI teaching assistant on your
-                phone. Web is available today.
-              </p>
-            </div>
-            <a className="btn-primary home-android-cta" href="#follow">
-              Follow for updates
-              <ArrowRight size={18} aria-hidden="true" />
-            </a>
+            <p className="home-seed-eyebrow">Seed Fund recognition</p>
+            <h2 id="home-seed-heading">
+              Proudly Supported by <span className="home-seed-accent">Bihar Startup</span>
+            </h2>
+            <p className="home-seed-copy">
+              SarasTech has received Seed Fund support from Bihar Startup as we build technology that helps teachers plan
+              lessons, create classroom material and explain ideas in their students&rsquo; language.
+            </p>
           </div>
         </section>
 

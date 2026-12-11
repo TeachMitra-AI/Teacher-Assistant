@@ -34,6 +34,14 @@ export function AnnouncementBar({ announcements = ANNOUNCEMENTS, now }: Announce
   if (!announcement || dismissed) return null;
 
   const Icon = announcement.icon;
+  const text = announcement.shortMessage ? (
+    <>
+      <span className="home-announcement-full">{announcement.message}</span>
+      <span className="home-announcement-short">{announcement.shortMessage}</span>
+    </>
+  ) : (
+    announcement.message
+  );
   const dismiss = () => {
     setDismissed(true);
     try {
@@ -48,19 +56,21 @@ export function AnnouncementBar({ announcements = ANNOUNCEMENTS, now }: Announce
       <div className="home-announcement-inner">
         <Icon size={16} aria-hidden="true" className="home-announcement-icon" />
         <p className="home-announcement-text">
-          {announcement.shortMessage ? (
-            <>
-              <span className="home-announcement-full">{announcement.message}</span>
-              <span className="home-announcement-short">{announcement.shortMessage}</span>
-            </>
+          {announcement.href ? (
+            <a className="home-announcement-target" href={announcement.href}>
+              {text}
+              <ArrowRight size={14} aria-hidden="true" />
+            </a>
           ) : (
-            announcement.message
+            text
           )}
         </p>
-        <a className="home-announcement-link" href={announcement.cta.href}>
-          {announcement.cta.label}
-          <ArrowRight size={14} aria-hidden="true" />
-        </a>
+        {announcement.cta && (
+          <a className="home-announcement-link" href={announcement.cta.href}>
+            {announcement.cta.label}
+            <ArrowRight size={14} aria-hidden="true" />
+          </a>
+        )}
         {announcement.dismissible !== false && (
           <button type="button" className="home-announcement-close" onClick={dismiss} aria-label="Dismiss announcement">
             <X size={16} aria-hidden="true" />

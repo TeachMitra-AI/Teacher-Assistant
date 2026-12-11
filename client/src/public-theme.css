@@ -97,23 +97,13 @@ html[data-site='public'][data-theme='dark'] {
   --brand-deep-b: #1c1650;
 }
 
-/* ================= Seed Fund recognition: NOT part of this theme =================
-   Every token the band reads is pinned to its index.css value, so it renders exactly as designed. */
-:where(html[data-site='public']) .home-recognition {
-  --surface: #ffffff; --border: #e2e5ea; --text: #1f2430; --text-muted: #5c6472;
-  --accent-text: #c2410c; --brand-deep-a: #c2410c; --amber: #f7931e;
-}
-:where(html[data-site='public'])[data-theme='dark'] .home-recognition {
-  --surface: #1b1f29; --border: #2c313d; --text: #e8eaef; --text-muted: #a1a8b6;
-  --accent-text: #f7931e;
-}
-
 /* ================= buttons and solid fills ================= */
 :where(html[data-site='public']) .btn-primary { background: var(--brand-fill); border-radius: 40px; }
 :where(html[data-site='public']) .btn-primary:hover:not(:disabled) { filter: brightness(0.92); }
-:where(html[data-site='public']) :is(.home-hero-visual-newchat, .home-feature-icon, .home-android-icon) { background: var(--brand-fill); }
+:where(html[data-site='public']) :is(.home-hero-visual-newchat, .home-feature-icon, .home-seed-icon) { background: var(--brand-fill); }
 :where(html[data-site='public']) .home-feature-icon { box-shadow: 0 6px 14px rgba(99, 102, 241, 0.24); }
-:where(html[data-site='public']) .home-android-icon { box-shadow: 0 8px 18px rgba(99, 102, 241, 0.28); }
+:where(html[data-site='public']) .home-seed-icon { color: #fff; box-shadow: 0 8px 18px rgba(99, 102, 241, 0.28); }
+:where(html[data-site='public']) .home-seed-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: var(--brand-gradient); }
 :where(html[data-site='public']) .seo-note { border-color: rgba(99, 102, 241, 0.25); }
 
 /* Dark: white text on a filled control needs the fill violet, not the lighter text violet. */
@@ -226,7 +216,8 @@ html[data-site='public'][data-theme='dark'] :is(.home-header, .home-mobile-menu)
 :where(html[data-site='public']) .home-cta-band::after { background: radial-gradient(circle at 24% 20%, rgba(236, 72, 153, 0.22), transparent 55%); }
 :where(html[data-site='public']) .home-cta-band .home-cta-primary { background: var(--brand-fill); color: #fff; }
 :where(html[data-site='public']) .home-cta-band .home-cta-primary:hover:not(:disabled) { filter: brightness(1.08); }
-:where(html[data-site='public']) .home-announcement { background: var(--primary-deep); }
+:where(html[data-site='public']) .home-announcement { background: var(--brand-gradient) bottom / 100% 3px no-repeat, var(--primary-deep); }
+:where(html[data-site='public']) .home-announcement-icon { color: #f9a8d4; }
 
 /* ================= hero decoration, connectors, mock panels ================= */
 /* Pale lavender-grey field with soft pink pooled at the right. */
