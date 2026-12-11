@@ -119,7 +119,7 @@ instructions.
 ```
 /analyze-change https://github.com/<owner>/<repo>/issues/12   # or a plain-text description
 /implement-change HANDOFF-2026-12-10-001   # exact ID printed by /analyze-change
-/local-test HANDOFF-2026-12-10-001         # after you start the app; Chrome verification
+/local-test HANDOFF-2026-12-10-001         # starts the app via dev-stack.mjs; Chrome verification
 /analyze-change FOLLOWUP=HANDOFF-2026-12-10-001 LT-1: header still English on print
 /review-change                             # base defaults to the handoff's base_branch
 /debug-issue test/auth.test.js "refresh rotates" fails
@@ -167,7 +167,7 @@ skills is the handoff file.
             │  READY → IN_PROGRESS → (gate passes) → CONSUMED
             │  stays IN_PROGRESS if blocked or failed
             ▼
- /local-test <id> ── user starts the app → Chrome checks → verification log in the handoff
+ /local-test <id> ── dev-stack.mjs starts the app (agent DB) → Chrome checks → verification log in the handoff
             │  issues? → /analyze-change FOLLOWUP=<id> … → /implement-change <new id> → /local-test
             ▼
  /review-change [base] ── read-only, branch vs origin/<base> + handoffs → commit/push suggestion

@@ -17,8 +17,9 @@ gates only. This skill adds SarasTech-specific checks. Claude Code's built-in
 ## 1. Branch, handoff, and base
 
 - The branch is `git rev-parse --abbrev-ref HEAD`. Review this branch, not another one.
-- The handoffs are every `.claude/work/HANDOFF-*.md` whose `repo_branch` equals this
-  branch, including follow-ups. Read them all, because together they define the approved
+- The handoffs are every `HANDOFF-*.md` in the main checkout's `.claude/work/` (the folder
+  that holds `git rev-parse --path-format=absolute --git-common-dir`, also from a worktree)
+  whose `repo_branch` equals this branch, including follow-ups. Read them all, because together they define the approved
   scope. If there are none, say so and review against the invariants only.
 - The base is the argument. Otherwise it's the handoff's `base_branch`. Otherwise it's the
   repository's default (`gh repo view --json defaultBranchRef`). Run `git fetch origin <base>`

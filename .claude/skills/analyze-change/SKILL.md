@@ -10,8 +10,10 @@ disable-model-invocation: true
 Request: $ARGUMENTS
 
 Do not modify product, test, or config files. The only files you may write are handoffs
-in `.claude/work/` (git-ignored). Git use is read-only, except the branch setup in §7 after
-the user confirms.
+in the main checkout's `.claude/work/` (git-ignored), even when you work in a worktree: the
+main checkout is the folder that holds `git rev-parse --path-format=absolute --git-common-dir`.
+`.claude/work/` below always means that folder. Git use is read-only, except the branch
+setup in §7 after the user confirms.
 
 There are two gates where you stop and wait for the user: §5 (questions) and §6
 (confirmation). Never pass a gate on your own, and never treat silence as a yes.
@@ -177,9 +179,11 @@ gh repo view --json defaultBranchRef
   Don't pick for them:
   1. They commit or stash the changes themselves, then you create the branch.
   2. A separate worktree, which leaves the current tree untouched:
-     `git worktree add .claude/worktrees/<slug> -b <name> --no-track origin/<base>`. Note
-     that each workspace there needs its own `npm ci`, which is a dependency action that
-     needs the user's confirmation.
+     `git worktree add .claude/worktrees/<slug> -b <name> --no-track origin/<base>`. Each
+     workspace there needs its own `npm ci`. The guard lets it through without a prompt when
+     that workspace's `package-lock.json` matches `origin/main`, and asks otherwise. It needs
+     no `.env` of its own: `/local-test` injects the main checkout's through
+     `.claude/scripts/dev-stack.mjs`. Never copy or link a `.env` into a worktree.
   3. Carry the changes onto the branch, but only if the user says they belong to this task.
 - Never run stash, reset, `checkout --`, restore, clean, pull, rebase, or merge on your own.
   If the switch fails, stop and report the error. Don't force it.

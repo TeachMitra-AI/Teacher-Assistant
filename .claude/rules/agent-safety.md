@@ -37,11 +37,25 @@ one occurrence does not carry over to the next.
   non-test DB. `npm start` in `server/` runs `prisma migrate deploy` before booting.
 - Deploys, publishing (`npm publish`), production config, or external services that send
   email, push notifications, or messages.
-- Installing, upgrading, or removing dependencies.
+- Installing, upgrading, or removing dependencies. Only exception: `npm ci` inside a
+  `.claude/worktrees/<name>` workspace whose `package-lock.json` is identical to `origin/main`'s
+  (it installs only already-reviewed packages; the guard checks this).
+- Running the app against the user's real local database (`dev-stack.mjs start --real-db`) or
+  recreating an agent DB (`dev-stack.mjs db-reset`).
+- Editing the guard hook, `.claude/settings*.json`, or `.claude/scripts/`.
 - Skipping hooks or checks (`--no-verify`, disabling lint/tests).
 
 `.claude/hooks/guard-high-impact.mjs` enforces part of this list. It is a backstop, not
 the control: the absence of a prompt is never permission.
+
+## Running the app locally
+
+Start, check, and stop local servers only with `.claude/scripts/dev-stack.mjs`
+(`start | status | stop | db-init`, see `/local-test`). It injects `server/.env` without
+printing it, uses a disposable per-checkout agent DB under `.claude/work/db/` (fake
+`@example.com` data, which you may read and sign in to), switches email and push off, and
+stops only processes it recorded. Never copy, link, or pass a `.env` to another command, and
+never stop a process you didn't start.
 
 ## Honesty about verification
 
