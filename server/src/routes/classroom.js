@@ -600,12 +600,18 @@ router.patch('/classroom/students/:studentId/fees/:period', ...gate, asyncHandle
           where: { recipientId: req.user.id, type: 'reminder', link },
         });
         if (!already) {
+          const [year, month] = req.params.period.split('-').map(Number);
+          const monthName = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          });
           await createNotification(
             {
               recipientId: req.user.id,
               type: 'reminder',
               title: 'Fees still pending',
-              message: `${owing} student${owing === 1 ? '' : 's'} still owe fees for ${req.params.period} in "${cls.name}".`,
+              message: `${owing} student${owing === 1 ? ' still owes' : 's still owe'} fees for ${monthName} in "${cls.name}".`,
               link,
               metadata: { classId: cls.id, period: req.params.period },
             },
