@@ -940,7 +940,7 @@ export default function HomePage() {
             endorsement claim. The announcement bar links here (announcements.ts). */}
         <section className="home-section" id="seed-fund" aria-labelledby="home-seed-heading">
           <div className="home-seed-card home-reveal">
-            <span className="home-seed-icon" aria-hidden="true">
+            <span className="home-seed-emblem" aria-hidden="true">
               <Trophy size={28} strokeWidth={1.8} />
             </span>
             <p className="home-seed-eyebrow">Seed Fund recognition</p>

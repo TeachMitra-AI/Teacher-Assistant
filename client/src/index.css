@@ -7093,26 +7093,46 @@ span.home-hero-visual-icon-btn:hover { background: none; color: var(--text-muted
   .home-announcement-close { width: 44px; height: 44px; margin-left: 0; }
 }
 
-/* Seed Fund recognition: a centred card before the FAQ, the target of the announcement bar. */
+/* Seed Fund recognition, before the FAQ: the target of the announcement bar. The SarasTech logo with a trophy badge beside a
+   left-aligned text column, inside a border that runs through the logo's yellow-to-violet. */
 .home-seed-card {
-  position: relative; overflow: hidden; text-align: center;
-  background: radial-gradient(60% 90% at 50% 0%, var(--orange-soft), transparent 70%), var(--surface);
-  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
-  padding: 3rem 2rem;
+  --seed-edge: linear-gradient(100deg, #fcc419, #f9731a 22%, #ec4899 58%, #865ef4) border-box;
+  display: grid; grid-template-columns: auto minmax(0, 62ch); grid-template-areas: 'emblem eyebrow' 'emblem heading' 'emblem copy';
+  justify-content: center; column-gap: 2.75rem; padding: 2.25rem 2.75rem;
+  border: 1.5px solid transparent; border-radius: 20px;
+  background: linear-gradient(100deg, #fff6e6, #ffffff 34%, #ffffff 62%, #f3ecfd) padding-box, var(--seed-edge);
+  box-shadow: 0 22px 44px -28px rgba(43, 33, 113, 0.4);
 }
-.home-seed-icon {
-  display: inline-flex; align-items: center; justify-content: center; width: 60px; height: 60px; margin-bottom: 1.1rem; border-radius: 50%;
-  background: var(--orange-soft); color: var(--orange);
+[data-theme='dark'] .home-seed-card {
+  background: linear-gradient(100deg, #2b2126, #191630 34%, #191630 62%, #251b42) padding-box, var(--seed-edge);
+  box-shadow: 0 22px 44px -28px rgba(0, 0, 0, 0.7);
+}
+.home-seed-emblem {
+  grid-area: emblem; align-self: center; position: relative; width: 116px; height: 116px; border-radius: 27px;
+  background: url('/logo.png') center / cover; box-shadow: 0 14px 28px -14px rgba(43, 33, 113, 0.55);
+}
+.home-seed-emblem svg {
+  position: absolute; right: -12px; bottom: -12px; box-sizing: border-box; width: 42px; height: 42px; padding: 9px;
+  border: 3px solid var(--surface); border-radius: 50%; background: linear-gradient(135deg, #fcc419, #f9731a); color: #231a5c;
 }
 .home-seed-eyebrow {
-  margin: 0 0 0.6rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-text);
+  grid-area: eyebrow; margin: 0 0 0.4rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--accent-text);
 }
-.home-seed-card h2 { font-size: clamp(1.6rem, 1.1rem + 2vw, 2.4rem); line-height: 1.2; letter-spacing: -0.015em; margin: 0 0 0.8rem; }
+.home-seed-card h2 { grid-area: heading; font-size: clamp(1.55rem, 1.1rem + 1.5vw, 2.1rem); line-height: 1.25; letter-spacing: -0.015em; margin: 0 0 0.6rem; }
 .home-seed-accent { color: var(--accent-text); }
-.home-seed-copy { max-width: 60ch; margin: 0 auto; font-size: 1.05rem; line-height: 1.65; color: var(--text-muted); }
+.home-seed-copy { grid-area: copy; margin: 0; font-size: 1rem; line-height: 1.65; color: var(--text-muted); }
 #seed-fund { padding-top: 2.5rem; padding-bottom: 2.5rem; }
+/* Phones: the emblem moves up beside the label, so the heading and copy get the full width. */
 @media (max-width: 640px) {
-  .home-seed-card { padding: 2rem 1.25rem; }
+  .home-seed-card {
+    grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'emblem eyebrow' 'heading heading' 'copy copy';
+    column-gap: 1.25rem; padding: 1.5rem 1.35rem;
+  }
+  .home-seed-emblem { width: 56px; height: 56px; border-radius: 14px; }
+  .home-seed-emblem svg { right: -9px; bottom: -9px; width: 28px; height: 28px; padding: 5px; border-width: 2px; }
+  .home-seed-eyebrow { align-self: center; margin: 0; }
+  .home-seed-card h2 { margin: 1.25rem 0 0.6rem; }
 }
 
 /* "For Schools & Organizations": the one B2B CTA on a self-serve signup page. A horizontal card, a quieter,
