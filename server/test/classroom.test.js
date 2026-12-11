@@ -180,6 +180,131 @@ describe('Classroom Management — classes & students', () => {
     });
   });
 
+  // Issue #5: a duplicate is the same name + grade + section among the caller's own active classes.
+  describe('duplicate classes', () => {
+    function createClass(token, body) {
+      return as(token)(request(app).post('/api/classroom/classes').send(body));
+    }
+
+    function patchClass(token, id, body) {
+      return as(token)(request(app).patch(`/api/classroom/classes/${id}`).send(body));
+    }
+
+    async function countClasses(name) {
+      return prisma.schoolClass.count({ where: { teacherId: fx.teacherA.id, name } });
+    }
+
+    test('rejects a second class with the same name, grade and section (409) and writes nothing', async () => {
+      const first = await createClass(teacherAToken, { name: 'Dup Same Name' });
+      expect(first.status).toBe(201);
+
+      const res = await createClass(teacherAToken, { name: 'Dup Same Name' });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('A class named "Dup Same Name" with this grade and section already exists.');
+      expect(await countClasses('Dup Same Name')).toBe(1);
+    });
+
+    test('treats case, extra whitespace and blank grade/section as the same class', async () => {
+      await createClass(teacherAToken, { name: 'Dup Case Test', grade: 'Class 6-8', section: 'B' });
+
+      const res = await createClass(teacherAToken, { name: '  dup   CASE test ', grade: 'class 6-8 ', section: 'b' });
+      expect(res.status).toBe(409);
+
+      await createClass(teacherAToken, { name: 'Dup Blank Meta' });
+      const blank = await createClass(teacherAToken, { name: 'Dup Blank Meta', grade: '', section: '   ' });
+      expect(blank.status).toBe(409);
+    });
+
+    test('allows the same name with a different section or grade', async () => {
+      expect((await createClass(teacherAToken, { name: 'Dup Class 5', section: 'A' })).status).toBe(201);
+      expect((await createClass(teacherAToken, { name: 'Dup Class 5', section: 'B' })).status).toBe(201);
+      expect((await createClass(teacherAToken, { name: 'Dup Class 5', grade: 'Class 3-5', section: 'A' })).status).toBe(201);
+    });
+
+    test('an archived class does not block its name', async () => {
+      const archived = await createClass(teacherAToken, { name: 'Dup Archived' });
+      await as(teacherAToken)(request(app).delete(`/api/classroom/classes/${archived.body.class.id}`));
+
+      const res = await createClass(teacherAToken, { name: 'Dup Archived' });
+      expect(res.status).toBe(201);
+    });
+
+    test('restoring an archived class into a clash is rejected and it stays archived', async () => {
+      const archived = await createClass(teacherAToken, { name: 'Dup Restore' });
+      await as(teacherAToken)(request(app).delete(`/api/classroom/classes/${archived.body.class.id}`));
+      await createClass(teacherAToken, { name: 'Dup Restore' });
+
+      const res = await patchClass(teacherAToken, archived.body.class.id, { archived: false });
+      expect(res.status).toBe(409);
+      const row = await prisma.schoolClass.findUnique({ where: { id: archived.body.class.id } });
+      expect(row.archived).toBe(true);
+    });
+
+    test('restoring an archived class with no clash still works', async () => {
+      const archived = await createClass(teacherAToken, { name: 'Dup Restore Free' });
+      await as(teacherAToken)(request(app).delete(`/api/classroom/classes/${archived.body.class.id}`));
+
+      const res = await patchClass(teacherAToken, archived.body.class.id, { archived: false });
+      expect(res.status).toBe(200);
+      expect(res.body.class.archived).toBe(false);
+    });
+
+    test('renaming into a clash is rejected and the name is unchanged', async () => {
+      await createClass(teacherAToken, { name: 'Dup Rename Target' });
+      const other = await createClass(teacherAToken, { name: 'Dup Rename Source' });
+
+      const res = await patchClass(teacherAToken, other.body.class.id, { name: 'dup rename target' });
+      expect(res.status).toBe(409);
+      const row = await prisma.schoolClass.findUnique({ where: { id: other.body.class.id } });
+      expect(row.name).toBe('Dup Rename Source');
+    });
+
+    test('resending its own name (or a case-only change of it) is not a clash', async () => {
+      const cls = await createClass(teacherAToken, { name: 'Dup Self Edit', section: 'A' });
+
+      const same = await patchClass(teacherAToken, cls.body.class.id, { name: 'Dup Self Edit', section: 'A', feeAmount: 300 });
+      expect(same.status).toBe(200);
+      const caseOnly = await patchClass(teacherAToken, cls.body.class.id, { name: 'DUP SELF EDIT' });
+      expect(caseOnly.status).toBe(200);
+      expect(caseOnly.body.class.name).toBe('DUP SELF EDIT');
+    });
+
+    test('a pre-existing duplicate stays editable when its name, grade and section are unchanged', async () => {
+      const data = { teacherId: fx.teacherA.id, schoolId: fx.schoolA.id, name: 'Dup Legacy' };
+      const legacy = await prisma.schoolClass.create({ data });
+      await prisma.schoolClass.create({ data });
+
+      const res = await patchClass(teacherAToken, legacy.id, { name: 'Dup Legacy', feeAmount: 500 });
+      expect(res.status).toBe(200);
+      expect(res.body.class.feeAmount).toBe(500);
+
+      const archive = await patchClass(teacherAToken, legacy.id, { archived: true });
+      expect(archive.status).toBe(200);
+    });
+
+    test('another teacher\'s class with the same name does not block creation', async () => {
+      await createClass(teacherA2Token, { name: 'Dup Cross Teacher' });
+
+      const res = await createClass(teacherAToken, { name: 'Dup Cross Teacher' });
+      expect(res.status).toBe(201);
+    });
+
+    test('PATCH on another teacher\'s class with a clashing name 404s, not 409', async () => {
+      await createClass(teacherA2Token, { name: 'Dup Foreign Clash' });
+      const theirs = await createClass(teacherA2Token, { name: 'Dup Foreign Other' });
+
+      const res = await patchClass(teacherAToken, theirs.body.class.id, { name: 'Dup Foreign Clash' });
+      expect(res.status).toBe(404);
+    });
+
+    test('an invalid body is still a 400, ahead of the duplicate check', async () => {
+      await createClass(teacherAToken, { name: 'Dup Invalid' });
+
+      const res = await createClass(teacherAToken, { name: 'Dup Invalid', teacherId: fx.teacherA2.id });
+      expect(res.status).toBe(400);
+    });
+  });
+
   describe('Students', () => {
     let classId;
 
@@ -261,9 +386,12 @@ describe('Classroom Management — classes & students', () => {
       return as(token)(request(app).patch(`/api/classroom/students/${id}`).send(body));
     }
 
+    // Fresh names per test: the same teacher can't have two active classes with one name (issue #5).
+    let classSeq = 0;
     beforeEach(async () => {
-      classId = await makeClass('Roll Numbers');
-      otherClassId = await makeClass('Roll Numbers Other');
+      classSeq += 1;
+      classId = await makeClass(`Roll Numbers ${classSeq}`);
+      otherClassId = await makeClass(`Roll Numbers Other ${classSeq}`);
     });
 
     test('lists students numerically, then other roll numbers, then none', async () => {
