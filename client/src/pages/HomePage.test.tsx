@@ -171,30 +171,32 @@ describe('HomePage scroll reveal', () => {
   });
 });
 
-describe('HomePage Bihar Startup recognition', () => {
-  test('shows the seed fund recognition first in the page content, before the hero, with the approved wording', () => {
+describe('HomePage Seed Fund announcement', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  test('shows the approved message above the header and links it to the recognition section', () => {
     const { getByRole, container } = renderHome();
-    const region = getByRole('region', { name: 'Proudly Supported by Bihar Startup' });
-    const text = region.textContent ?? '';
-    expect(text).toContain('A proud startup milestone');
-    expect(text).toContain('Seed Fund Supported');
-    expect(text).toContain('SarasTech has received Seed Fund support under the Bihar Startup initiative, Government of Bihar.');
-    expect(text).toContain('Empowering Innovation. Transforming Education.');
-    expect(region.nextElementSibling).toBe(container.querySelector('.home-hero'));
-    expect(region.parentElement?.tagName).toBe('MAIN');
-    expect(text).not.toMatch(/grant|equity|partner/i);
+    const bar = getByRole('region', { name: 'Announcement' });
+    expect(bar).toHaveTextContent('Got Seed Fund from Bihar Startup!');
+    expect(bar.querySelector('a')).toHaveAttribute('href', '#seed-fund');
+    expect(container.querySelector('#seed-fund')).not.toBeNull();
+    expect(bar.nextElementSibling).toBe(container.querySelector('.home-header-bar'));
   });
 
-  test('is typography only, with no animation or decorative graphics', () => {
+  test('shows the recognition once, before the FAQ, in place of the Android card', () => {
+    const { getByRole, container } = renderHome();
+    const section = getByRole('region', { name: 'Proudly Supported by Bihar Startup' });
+    expect(section.id).toBe('seed-fund');
+    expect(section.textContent).toContain('SarasTech has received Seed Fund support from Bihar Startup');
+    expect(section.textContent).not.toMatch(/government|award|grant|equity|partner/i);
+    expect(section.nextElementSibling).toBe(container.querySelector('#faq'));
+    expect(container.querySelector('#android')).toBeNull();
+    expect(container.querySelector('main')?.firstElementChild).toBe(container.querySelector('.home-hero'));
+  });
+
+  test('keeps the Android question in the FAQ', () => {
     const { container } = renderHome();
-    const region = container.querySelector('.home-recognition');
-    expect(region?.querySelector('svg, img, canvas')).toBeNull();
-    expect(container.querySelector('.home-recognition-neon, .home-recognition-frame')).toBeNull();
-  });
-
-  test('the product hero is still headed by the AI Teaching Assistant headline', () => {
-    const { getByRole } = renderHome();
-    expect(getByRole('heading', { level: 1 }).textContent).toContain('Your AI Teaching Assistant');
+    expect(container.querySelector('#faq')?.textContent).toContain('Is there a SarasTech Android app?');
   });
 });
 

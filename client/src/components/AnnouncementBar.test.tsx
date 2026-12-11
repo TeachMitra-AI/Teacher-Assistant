@@ -42,6 +42,18 @@ describe('AnnouncementBar', () => {
     expect(screen.getByRole('link', { name: /Learn more/ })).toHaveAttribute('href', '#x');
   });
 
+  test('shows no link when the announcement has none', () => {
+    render(<AnnouncementBar announcements={[{ ...base, cta: undefined }]} />);
+    expect(screen.getByRole('region', { name: 'Announcement' })).toHaveTextContent('First message');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  test('makes the message a link when the announcement has a destination', () => {
+    render(<AnnouncementBar announcements={[{ ...base, cta: undefined, href: '#target' }]} />);
+    expect(screen.getByRole('link', { name: 'First message' })).toHaveAttribute('href', '#target');
+    expect(screen.getByRole('button', { name: 'Dismiss announcement' })).toBeInTheDocument();
+  });
+
   test('renders nothing when no announcement is active', () => {
     const { container } = render(<AnnouncementBar announcements={[{ ...base, endsAt: '2020-01-01' }]} />);
     expect(container).toBeEmptyDOMElement();

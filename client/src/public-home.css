@@ -13,8 +13,7 @@
 }
 :where(html[data-site='public'])[data-theme='dark'] .home-page:not(:where(.seo-page)) { --band: #151229; --ink: #231a5c; }
 
-/* Kept in the product's own system font: the Seed Fund band (not part of this redesign) and the live preview of the app. */
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-recognition,
+/* Kept in the product's own system font: the live preview of the app. */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual { font-family: 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif; }
 
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1,
@@ -59,7 +58,7 @@
   background: var(--band); border: 1px solid var(--border);
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual { box-shadow: 0 2px 4px rgba(43, 33, 113, 0.06), 0 32px 64px -24px rgba(43, 33, 113, 0.28); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero { padding-bottom: 3rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero { padding-block: 2.25rem 3rem; }
 
 /* Hero actions: gradient-outline pill with a round arrow badge that fills on hover, beside a quiet pink text link. */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary {
@@ -76,9 +75,9 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-tour:hover { background: var(--accent-soft); }
 
 @media (min-width: 1024px) {
-  /* Sized so the headline holds three lines and the CTA stays in the first screen below the Seed Fund band on a laptop. */
+  /* Sized so the headline holds three lines and the CTA stays in the first screen on a laptop. */
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); column-gap: clamp(2.5rem, 4vw, 4rem); padding-top: 1rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); column-gap: clamp(2.5rem, 4vw, 4rem); padding-top: 2.5rem;
   }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-header { padding-block: 0.65rem; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { font-size: clamp(2.1rem, 3.1vw, 2.75rem); line-height: 1.28; margin-bottom: 0.7rem; }
@@ -128,15 +127,9 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-faq-question { font-size: 1.12rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-faq-answer { font-size: 1.08rem; }
 
-/* ================= android: a quiet notice, not a second headline ================= */
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) #android { padding-block: 2.5rem 0; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: none; padding: 1.5rem 1.75rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-card::before { display: none; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-icon { background: var(--primary-soft); color: var(--primary-text); box-shadow: none; width: 48px; height: 48px; border-radius: 10px; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-copy h2 { font-size: 1.35rem; margin-bottom: 0.25rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-copy p { font-size: 1.02rem; max-width: 64ch; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-cta { background: transparent; color: var(--primary-text); border: 1px solid var(--border); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-cta:hover { background: var(--primary-soft); border-color: var(--primary-text); }
+/* ================= seed fund recognition ================= */
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) #seed-fund { padding-block: 2.5rem 0; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-seed-card { border-radius: 16px; }
 
 /* ================= footer ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-footer { background: var(--surface); }
@@ -158,12 +151,9 @@
 }
 @media (max-width: 640px) {
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section { padding: 3rem 1.25rem; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) #android { padding-block: 2rem 0; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { font-size: 1.1rem; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card { padding: 1.5rem; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual-wrap::before { inset: -8px; border-radius: 18px; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-card { padding: 1.4rem 1.25rem; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-android-card { align-items: stretch; }
 }
 
 /* ================= the two call-to-action sections =================
