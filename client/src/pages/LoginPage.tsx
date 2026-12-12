@@ -30,7 +30,7 @@ export default function LoginPage({ preferences }: { preferences: ReturnType<typ
             </p>
             <ul className="auth-hero-points">
               <li><span><Lightbulb size={15} aria-hidden="true" /></span> Instant lesson ideas &amp; activities</li>
-              <li><span><Languages size={15} aria-hidden="true" /></span> Answers in 9 Indian languages</li>
+              <li><span><Languages size={15} aria-hidden="true" /></span> Answers in 8 Indian languages + Hinglish</li>
               <li><span><BookOpen size={15} aria-hidden="true" /></span> Built for real classrooms</li>
             </ul>
           </div>

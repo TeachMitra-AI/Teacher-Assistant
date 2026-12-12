@@ -10,8 +10,24 @@
   --band: #eeecf7;
   --ink: #1f1850;
   font-family: var(--font-brand);
+  /* Type scale. Breakpoints override only these. The header keeps public-theme.css's sizes, as the content pages share it. */
+  --type-h1: 2.125rem;
+  --type-h2: 1.75rem;
+  --type-h3: 1.25rem;
+  --type-lead: 1.0625rem;
+  --type-body: 1rem;
+  --type-small: 0.875rem;
+  --type-eyebrow: 0.8125rem;
+  /* Vertical padding of every section below the hero. */
+  --section-space: 2.75rem;
 }
 :where(html[data-site='public'])[data-theme='dark'] .home-page:not(:where(.seo-page)) { --band: #151229; --ink: #231a5c; }
+@media (min-width: 641px) {
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) { --type-h1: 2.75rem; --type-h2: 2rem; --type-lead: 1.125rem; --section-space: 3.5rem; }
+}
+@media (min-width: 1024px) {
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) { --type-h2: 2.25rem; --section-space: 4.5rem; }
+}
 
 /* Kept in the product's own system font: the live preview of the app. */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual { font-family: 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif; }
@@ -24,17 +40,17 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step h3,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-brand-name { font-family: var(--font-brand); font-weight: 600; }
 
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section { max-width: 1180px; padding: clamp(3.5rem, 7vw, 6rem) 1.5rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-eyebrow { text-align: left; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.14em; margin-bottom: 0.9rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section { max-width: 1180px; padding: var(--section-space) 1.5rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-eyebrow { text-align: left; font-size: var(--type-eyebrow); font-weight: 600; letter-spacing: 0.08em; margin-bottom: 0.9rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section > h2,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-head h2 {
-  text-align: left; font-size: clamp(1.85rem, 1.25rem + 1.9vw, 2.6rem); line-height: 1.14; letter-spacing: -0.012em; margin-inline: 0;
+  text-align: left; font-size: var(--type-h2); line-height: 1.2; letter-spacing: -0.018em; margin-inline: 0;
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section > h2 { margin-bottom: 2.5rem; max-width: 22ch; }
 
 /* The product tour is the one centred section: a showcase with its video, chapters and actions on the same axis. */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-tour-head .home-eyebrow { text-align: center; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-tour-head h2 { font-size: clamp(1.85rem, 1.25rem + 1.9vw, 2.6rem); line-height: 1.14; letter-spacing: -0.012em; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-tour-head h2 { font-size: var(--type-h2); line-height: 1.2; letter-spacing: -0.018em; }
 
 /* ================= buttons (the header's own styles are in public-theme.css) ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .btn-primary,
@@ -42,14 +58,14 @@
 
 /* ================= hero ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-dots { display: none; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-kicker { background: none; padding: 0; text-transform: uppercase; letter-spacing: 0.13em; font-size: 0.8rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { font-size: clamp(1.85rem, 1.2rem + 2.9vw, 2.75rem); font-weight: 700; line-height: 1.3; letter-spacing: 0; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-kicker { background: none; padding: 0; text-transform: uppercase; letter-spacing: 0.08em; font-size: var(--type-eyebrow); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { font-size: var(--type-h1); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 span { color: var(--brand-indigo); }
 :where(html[data-site='public'])[data-theme='dark'] .home-page:not(:where(.seo-page)) .home-hero h1 span { color: var(--primary-text); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { font-size: 1.15rem; font-weight: 500; line-height: 1.55; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { font-size: var(--type-lead); font-weight: 400; line-height: 1.6; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-cta .btn-primary,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-cta .btn-outline { min-height: 50px; padding-inline: 1.6rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-points li { background: none; border: 0; padding: 0; font-size: 0.98rem; font-weight: 600; color: var(--text-muted); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-points li { background: none; border: 0; padding: 0; font-size: var(--type-small); font-weight: 600; color: var(--text-muted); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-points li svg { color: var(--primary-text); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-points { gap: 1.5rem; }
 /* The preview sits on a tinted stage, framed like a product rather than floating on the page. */
@@ -60,17 +76,24 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual { box-shadow: 0 2px 4px rgba(43, 33, 113, 0.06), 0 32px 64px -24px rgba(43, 33, 113, 0.28); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero { padding-block: 2.25rem 3rem; }
 
-/* Hero actions: gradient-outline pill with a round arrow badge that fills on hover, beside a quiet pink text link. */
+/* Hero actions: a filled pill matching the header's Register (both turn into a gradient outline on hover), beside a quiet pink
+   text link. */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary {
-  position: relative; justify-content: center; padding: 5px 6px 5px 24px; border: 0; background: transparent; color: var(--primary-text);
+  justify-content: center; padding: 5px 6px 5px 24px; border: 1px solid transparent; box-shadow: none; background: var(--brand-fill) border-box; color: #fff;
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary > svg {
-  box-sizing: border-box; flex: none; width: 38px; height: 38px; padding: 10px; border-radius: 50%; background: var(--brand-fill); color: #fff;
+  box-sizing: border-box; flex: none; width: 38px; height: 38px; padding: 10px; border-radius: 50%; background: #fff; color: #4f46e5;
 }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:hover:not(:disabled),
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:focus-visible { background: var(--brand-fill); color: #fff; filter: none; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:hover > svg,
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:focus-visible > svg { background: #fff; color: #4f46e5; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:is(:hover, :focus-visible) {
+  filter: none; transform: none; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--brand-fill) border-box;
+}
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:is(:hover, :focus-visible) > span {
+  background: var(--brand-fill); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+:where(html[data-site='public'])[data-theme='dark'] .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:is(:hover, :focus-visible) > span {
+  background-image: linear-gradient(90deg, #a9a6ff, #f68cc2);
+}
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary:is(:hover, :focus-visible) > svg { background: var(--brand-fill); color: #fff; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-tour { border-color: transparent; background: none; color: var(--accent); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-tour:hover { background: var(--accent-soft); }
 
@@ -80,55 +103,66 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); column-gap: clamp(2.5rem, 4vw, 4rem); padding-top: 2.5rem;
   }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-header { padding-block: 0.65rem; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { font-size: clamp(2.1rem, 3.1vw, 2.75rem); line-height: 1.28; margin-bottom: 0.7rem; }
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { margin-bottom: 0.7rem; text-wrap: balance; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-kicker { margin-bottom: 0.5rem; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { font-size: 1.05rem; line-height: 1.55; margin-bottom: 0.95rem; max-width: 48ch; }
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { margin-bottom: 0.95rem; max-width: 48ch; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual-wrap { margin-block: 0.5rem 1.5rem; }
+}
+@media (min-width: 1024px) and (max-width: 1119px) {
+  /* The headline stays 44px: the preview gives up some width so it still wraps in three lines, scrollbar included. */
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 0.88fr); }
 }
 
 /* ================= why: an editorial statement beside one answer ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-grid { grid-template-columns: 1.25fr 1fr; gap: clamp(2.5rem, 6vw, 5.5rem); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-label { font-size: clamp(1.85rem, 1.25rem + 1.9vw, 2.6rem); line-height: 1.14; letter-spacing: -0.012em; max-width: 18ch; margin: 0 0 1.1rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-lead { font-size: 1.15rem; line-height: 1.65; color: var(--text-muted); max-width: 48ch; margin: 0; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-label { font-size: var(--type-h2); line-height: 1.2; letter-spacing: -0.018em; max-width: 18ch; margin: 0 0 1.1rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-lead { font-size: var(--type-lead); line-height: 1.6; color: var(--text-muted); max-width: 48ch; margin: 0; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel { border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 12px; box-shadow: none; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel:hover { transform: none; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel h3 { font-size: 1.45rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel p { font-size: 1.1rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel h3 { font-size: var(--type-h3); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel p { font-size: var(--type-body); }
 
 /* ================= features ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card { border-radius: 12px; box-shadow: none; padding: 2rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card:hover { transform: none; border-color: var(--primary-text); box-shadow: 0 16px 36px -20px rgba(43, 33, 113, 0.28); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card h3,
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card--featured h3 { font-size: 1.4rem; letter-spacing: -0.008em; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card--featured h3 { font-size: clamp(1.5rem, 1.2rem + 1vw, 1.9rem); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card p { font-size: 1.08rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card--featured h3 { font-size: var(--type-h3); letter-spacing: -0.008em; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card p { font-size: var(--type-body); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-icon {
   background: var(--primary-soft); color: var(--primary-text); box-shadow: none; width: 46px; height: 46px; border-radius: 10px;
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card--featured { background: var(--surface); padding: clamp(1.6rem, 3.5vw, 3rem); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card--featured .product-shot-figure { background: var(--band); border-radius: 14px; padding: clamp(0.75rem, 2vw, 1.5rem); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-chips li { border-radius: 6px; font-size: 0.88rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-note { text-align: left; font-size: 1.02rem; border-left: 3px solid var(--border); padding-left: 1rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-chips li { border-radius: 6px; font-size: var(--type-small); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-note { text-align: left; font-size: var(--type-body); border-left: 3px solid var(--border); padding-left: 1rem; }
 
 /* ================= full-width tinted band: how it works =================
    The section stays the centred 1180px column; the box-shadow paints its colour to the viewport edges (.home-page clips overflow). */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section--muted { background: var(--band); border-radius: 0; box-shadow: 0 0 0 100vmax var(--band); clip-path: inset(0 -100vmax); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-how { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: clamp(2.5rem, 7vw, 6rem); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step h3 { font-size: 1.25rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step p { font-size: 1.05rem; max-width: 44ch; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step h3 { font-size: var(--type-h3); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step p { font-size: var(--type-body); max-width: 44ch; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step-number { background: var(--surface); border-width: 1px; font-family: var(--font-brand); font-weight: 600; }
 
 /* ================= made for India, FAQ ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-audience { gap: clamp(2.5rem, 7vw, 6rem); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-audience-lead { font-size: 1.15rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-audience-list p { font-size: 1.05rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-audience-lead { font-size: var(--type-lead); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-audience-list p { font-size: var(--type-body); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .product-shot { border-radius: 12px; box-shadow: 0 28px 56px -28px rgba(43, 33, 113, 0.3); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .product-shot-caption { font-size: 0.9rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-faq-question { font-size: 1.12rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-faq-answer { font-size: 1.08rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .product-shot-caption { font-size: var(--type-small); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-faq-question { font-size: var(--type-body); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-faq-answer { font-size: var(--type-body); }
 
 /* ================= seed fund recognition ================= */
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) #seed-fund { padding-block: 2.5rem 0; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) #seed-fund { padding-block: var(--section-space) 0; }
+
+/* Type that index.css sizes and no rule above restates. */
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-tour-head p { font-size: var(--type-lead); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-how-guide,
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-seed-copy { font-size: var(--type-body); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-links a { font-size: var(--type-small); }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-seed-eyebrow { font-size: var(--type-eyebrow); font-weight: 600; letter-spacing: 0.08em; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-seed-card h2 { font-size: var(--type-h2); line-height: 1.2; letter-spacing: -0.018em; }
 
 /* ================= footer ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-footer { background: var(--surface); }
@@ -149,8 +183,7 @@
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-how { grid-template-columns: 1fr; gap: 2.5rem; }
 }
 @media (max-width: 640px) {
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section { padding: 3rem 1.25rem; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { font-size: 1.1rem; }
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section { padding: var(--section-space) 1.25rem; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card { padding: 1.5rem; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-visual-wrap::before { inset: -8px; border-radius: 18px; }
 }
@@ -165,10 +198,10 @@
 }
 
 /* --- For schools: full-width classroom photo, light overlay, centred glass panel, pill button + pink link with a dotted arrow.
-   Proportions measured on the reference: 60px above and below a 1116px panel, 20% black over the photo, 40% black panel.
+   A 1116px panel with --section-space above and below it, 20% black over the photo, 40% black panel.
    Photo: "Teacher with a Student in a Classroom", World Sikh Organization of Canada, pexels.com/photo/18870246 (Pexels licence). --- */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools {
-  position: relative; isolation: isolate; margin-top: clamp(1.5rem, 4vw, 3.25rem); padding: 60px 1.5rem;
+  position: relative; isolation: isolate; padding: var(--section-space) 1.5rem;
   background: #1b1447 url('./assets/schools-classroom.jpg') center 34% / cover no-repeat;
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.2); }
@@ -178,8 +211,8 @@
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy { margin-bottom: 30px; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy .home-eyebrow { display: block; text-align: center; color: #f9a8d4; margin-bottom: 0.4rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy h2 { font-size: clamp(1.5rem, 0.8rem + 2.7vw, 2.5rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.01em; color: #fff; margin: 0 0 0.5rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy p { font-size: clamp(1rem, 0.85rem + 0.45vw, 1.19rem); line-height: 1.5; color: #fff; max-width: 72ch; margin: 0 auto; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy h2 { font-size: var(--type-h2); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; color: #fff; margin: 0 0 0.5rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy p { font-size: var(--type-lead); line-height: 1.6; color: #fff; max-width: 72ch; margin: 0 auto; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 0.5rem 1.5rem; margin-bottom: 1rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-actions .home-schools-cta { margin-top: 10px; text-decoration: none; }
 /* The arrow is the closing section's artwork, mirrored so it loops from the button up to the label. */
@@ -197,7 +230,7 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-cta,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-cta-primary {
   position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
-  min-height: 48px; padding: 5px 5px 5px 20px; border: 0; border-radius: 40px; box-shadow: none; font-size: 1.05rem; font-weight: 600;
+  min-height: 48px; padding: 5px 5px 5px 20px; border: 0; border-radius: 40px; box-shadow: none; font-size: 1rem; font-weight: 600;
   transition: background-color 0.5s ease, color 0.5s ease;
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-cta > span,
@@ -211,7 +244,6 @@
 }
 /* 1px gradient outline: the mask keeps only the padding ring. */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-cta::before,
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero .home-cta-primary::before,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-cta-primary::before,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-card::before,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band-inner::before {
@@ -222,7 +254,7 @@
 
 /* --- Try it: backdrop, light overlay, glass card, outline pill + text link --- */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band {
-  padding: 60px 1.5rem;
+  padding: var(--section-space) 1.5rem;
   background:
     radial-gradient(34% 70% at 12% 78%, rgba(236, 72, 153, 0.75), transparent 70%),
     radial-gradient(30% 60% at 88% 18%, rgba(134, 94, 244, 0.85), transparent 70%),
@@ -238,8 +270,8 @@
   max-width: 1116px; padding: 30px 1.25rem; border-radius: 20px;
   background: rgba(0, 0, 0, 0.4); box-shadow: 0 4px 44px rgba(206, 206, 206, 0.1);
 }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band h2 { font-size: clamp(1.5rem, 0.8rem + 2.7vw, 2.5rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.01em; color: #fff; margin: 0 0 0.5rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band p { font-size: clamp(1.02rem, 0.9rem + 0.4vw, 1.19rem); line-height: 1.5; color: #fff; max-width: 62ch; margin: 0 auto 1.6rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band h2 { font-size: var(--type-h2); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; color: #fff; margin: 0 0 0.5rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band p { font-size: var(--type-lead); line-height: 1.6; color: #fff; max-width: 62ch; margin: 0 auto 1.6rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-hero-cta { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem 1.75rem; margin: 0; }
 
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-cta,
@@ -260,7 +292,7 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-cta-primary:focus-visible > svg { background: #fff; color: #4f46e5; }
 
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-cta-outline-inverse {
-  min-height: 44px; padding: 0 0.5rem; border: 0; background: none; color: #f9a8d4; font-size: 1.05rem; font-weight: 600;
+  min-height: 44px; padding: 0 0.5rem; border: 0; background: none; color: #f9a8d4; font-size: 1rem; font-weight: 600;
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-cta-outline-inverse:hover:not(:disabled) { background: none; color: #fbcfe8; text-decoration: underline; text-underline-offset: 5px; }
 
@@ -270,9 +302,9 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-cta-outline-inverse:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools { padding: 34px 0.75rem; }
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools { padding: var(--section-space) 0.75rem; }
   :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-card { padding: 18px 1rem; }
-  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band { padding: 44px 0.75rem; }
+  :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band { padding: var(--section-space) 0.75rem; }
 }
 /* Phones keep the two actions side by side, as the reference does, by tightening both. */
 @media (max-width: 480px) {
