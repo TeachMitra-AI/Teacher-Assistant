@@ -57,8 +57,8 @@ export function FeeStatusModal({ visible, title, period, students, onClose }: Fe
                   <View style={styles.rowText}>
                     <ThemedText style={styles.name}>{item.name}</ThemedText>
                     {item.rollNumber && <ThemedText variant="muted" style={styles.roll}>Roll {item.rollNumber}</ThemedText>}
+                    <ThemedText variant="muted" style={styles.badge}>{feeBadgeText(item)}</ThemedText>
                   </View>
-                  <ThemedText variant="muted" style={styles.badge}>{feeBadgeText(item)}</ThemedText>
                 </View>
               )}
             />
@@ -81,13 +81,13 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 16, fontWeight: '700' },
   list: { flexGrow: 0 },
   row: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md,
+    flexDirection: 'row', alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.md,
   },
   rowText: { flex: 1, gap: 2 },
   name: { fontSize: 15, fontWeight: '600' },
   roll: { fontSize: 12 },
-  badge: { fontSize: 13, fontWeight: '600', textAlign: 'right' },
+  badge: { fontSize: 13, fontWeight: '600' },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
   emptyTitle: { textAlign: 'center' },
   emptyHint: { textAlign: 'center', paddingHorizontal: spacing.lg },
