@@ -38,7 +38,9 @@
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-why-panel h3,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-feature-card h3,
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-step h3,
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-brand-name { font-family: var(--font-brand); font-weight: 600; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy h2,
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-footer h4 { font-family: var(--font-heading); font-weight: 700; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-brand-name { font-family: var(--font-heading); font-weight: 600; }
 
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-section { max-width: 1180px; padding: var(--section-space) 1.5rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-eyebrow { text-align: left; font-size: var(--type-eyebrow); font-weight: 600; letter-spacing: 0.08em; margin-bottom: 0.9rem; }
@@ -59,7 +61,7 @@
 /* ================= hero ================= */
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-dots { display: none; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-kicker { background: none; padding: 0; text-transform: uppercase; letter-spacing: 0.08em; font-size: var(--type-eyebrow); }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { font-size: var(--type-h1); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 { font-size: var(--type-h1); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero h1 span { color: var(--brand-indigo); }
 :where(html[data-site='public'])[data-theme='dark'] .home-page:not(:where(.seo-page)) .home-hero h1 span { color: var(--primary-text); }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-hero-subtitle { font-size: var(--type-lead); font-weight: 400; line-height: 1.6; }
@@ -211,7 +213,7 @@
 }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy { margin-bottom: 30px; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy .home-eyebrow { display: block; text-align: center; color: #f9a8d4; margin-bottom: 0.4rem; }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy h2 { font-size: var(--type-h2); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; color: #fff; margin: 0 0 0.5rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy h2 { font-size: var(--type-h2); font-weight: 700; line-height: 1.2; letter-spacing: -0.018em; color: #fff; margin: 0 0 0.5rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-copy p { font-size: var(--type-lead); line-height: 1.6; color: #fff; max-width: 72ch; margin: 0 auto; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 0.5rem 1.5rem; margin-bottom: 1rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-schools-actions .home-schools-cta { margin-top: 10px; text-decoration: none; }
@@ -270,7 +272,7 @@
   max-width: 1116px; padding: 30px 1.25rem; border-radius: 20px;
   background: rgba(0, 0, 0, 0.4); box-shadow: 0 4px 44px rgba(206, 206, 206, 0.1);
 }
-:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band h2 { font-size: var(--type-h2); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; color: #fff; margin: 0 0 0.5rem; }
+:where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band h2 { font-size: var(--type-h2); font-weight: 700; line-height: 1.2; letter-spacing: -0.018em; color: #fff; margin: 0 0 0.5rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band p { font-size: var(--type-lead); line-height: 1.6; color: #fff; max-width: 62ch; margin: 0 auto 1.6rem; }
 :where(html[data-site='public']) .home-page:not(:where(.seo-page)) .home-cta-band .home-hero-cta { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem 1.75rem; margin: 0; }
 
