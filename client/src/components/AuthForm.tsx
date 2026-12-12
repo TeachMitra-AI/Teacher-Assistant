@@ -221,7 +221,7 @@ export default function AuthForm({
       {valueStrip && (
         <ul className="auth-value-strip" aria-hidden="true">
           <li><Lightbulb size={13} aria-hidden="true" /> Lesson ideas</li>
-          <li><Languages size={13} aria-hidden="true" /> 9 languages</li>
+          <li><Languages size={13} aria-hidden="true" /> 8 Indian languages + Hinglish</li>
           <li><BookOpen size={13} aria-hidden="true" /> Classroom-ready</li>
         </ul>
       )}

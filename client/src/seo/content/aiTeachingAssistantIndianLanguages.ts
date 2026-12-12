@@ -16,7 +16,7 @@ export const aiTeachingAssistantIndianLanguages: ContentPageData = {
   eyebrow: 'Regional languages',
   navLabel: 'Hindi & Indian Languages',
   shortLabel: 'Indian Languages',
-  teaser: 'Coaching, worksheets and quizzes in 9 Indian languages plus Hinglish.',
+  teaser: 'Coaching, worksheets and quizzes in 8 Indian languages + Hinglish.',
   intro:
     'Not every teacher plans in English, and not every classroom teaches in it. SarasTech’s AI Coach answers in the language you choose — Hindi, Bengali, Telugu, Marathi, Tamil, Gujarati, Kannada, Odia, Hinglish or English — and so do its worksheet and quiz generators.',
   published: '2026-09-19',

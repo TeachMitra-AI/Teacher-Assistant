@@ -185,7 +185,7 @@ describe('HomePage Seed Fund announcement', () => {
 
   test('shows the recognition once, before the FAQ, in place of the Android card', () => {
     const { getByRole, container } = renderHome();
-    const section = getByRole('region', { name: 'Proudly Supported by Bihar Startup' });
+    const section = getByRole('region', { name: 'Proudly supported by Bihar Startup' });
     expect(section.id).toBe('seed-fund');
     expect(section.textContent).toContain('SarasTech has received Seed Fund support from Bihar Startup');
     expect(section.textContent).not.toMatch(/government|award|grant|equity|partner/i);
@@ -214,7 +214,7 @@ describe('HomePage hero product preview', () => {
     const { container } = renderHome();
     const hero = container.querySelector('.home-hero') as HTMLElement;
     const h = within(hero);
-    expect(h.getByRole('heading', { level: 1 }).textContent).toBe('Your AI Teaching Assistant for Everyday Classrooms');
+    expect(h.getByRole('heading', { level: 1 }).textContent).toBe('Your AI teaching assistant for everyday classrooms');
     expect(hero.textContent).toContain('Ask a question and get a classroom-ready lesson plan, worksheet or quiz, in English or your regional language.');
     expect(hero.textContent).toContain('Made for teachers');
     expect(h.getByRole('button', { name: /Register/ })).toBeInTheDocument();

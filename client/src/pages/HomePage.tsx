@@ -71,7 +71,7 @@ const FEATURES = [
   },
   {
     icon: Languages,
-    title: 'Multilingual Answers',
+    title: 'Multilingual answers',
     description:
       'Get coaching in English, Hindi, Bengali, Telugu, Marathi, Tamil, Gujarati, Kannada, Odia, or Hinglish, whichever your classroom speaks.',
     // Language names exactly as the product's own language menu shows them.
@@ -80,7 +80,7 @@ const FEATURES = [
   },
   {
     icon: ClipboardCheck,
-    title: 'Lesson Plans, Worksheets & Quizzes',
+    title: 'Lesson plans, worksheets & quizzes',
     description:
       'Generate lesson plans, structured quizzes and worksheets by grade, subject, topic, and difficulty, complete with an answer key, ready to print.',
     // The Generator's own format options.
@@ -93,7 +93,7 @@ const FEATURES = [
   },
   {
     icon: Library,
-    title: 'Teaching Resource Library',
+    title: 'Teaching resource library',
     description:
       'Save any AI answer, lesson plan, or worksheet to your personal library, edit it anytime, and export a classroom-ready PDF.',
     chips: ['Save', 'Edit', 'Export PDF'],
@@ -118,7 +118,7 @@ const STEPS = [
 const CLASSROOM_FACTS = [
   'Guidance for the realities of Indian schools: foundational literacy and numeracy (FLN), teaching aids made from everyday local materials, and printable resources you can edit to match your school’s format.',
   'Built for how classrooms actually run here: single-teacher, multi-grade, and mixed-ability setups, not just one-grade-one-teacher classrooms.',
-  'Coaching and generated resources work in English plus 9 Indian languages and Hinglish, so language isn’t a barrier to getting help.',
+  'Coaching and generated resources work in English plus 8 Indian languages + Hinglish, so language isn’t a barrier to getting help.',
 ];
 
 type PreviewMessage = { role: 'user' | 'ai'; text: string };
@@ -569,7 +569,7 @@ export default function HomePage() {
               Made for teachers
             </span>
             <h1 id="home-hero-heading">
-              Your <span>AI Teaching Assistant</span> for Everyday <span>Classrooms</span>
+              Your <span>AI teaching assistant</span> for everyday <span>classrooms</span>
             </h1>
             <p className="home-hero-subtitle">
               Ask a question and get a classroom-ready lesson plan, worksheet or quiz, in English or your regional
@@ -577,7 +577,7 @@ export default function HomePage() {
             </p>
             <div className="home-hero-cta">
               <button type="button" className="btn-primary home-cta-primary" onClick={() => openAuth('register')}>
-                Register
+                <span>Register</span>
                 <ArrowRight size={18} aria-hidden="true" />
               </button>
               {/* Sign In already lives in the header, mobile menu, closing band and footer, so the hero's second action shows what
@@ -747,7 +747,7 @@ export default function HomePage() {
           <ul className="home-hero-points" aria-label="Highlights">
             <li className="home-hero-points-primary">
               <Languages size={15} aria-hidden="true" />
-              9 Indian languages + Hinglish
+              8 Indian languages + Hinglish
             </li>
             <li className="home-hero-points-primary">
               <GraduationCap size={15} aria-hidden="true" />
@@ -848,7 +848,7 @@ export default function HomePage() {
             <div className="home-how-main">
               <div className="home-head">
                 <span className="home-eyebrow">How It Works</span>
-                <h2 id="home-steps-heading">From Question to Classroom-Ready Resource</h2>
+                <h2 id="home-steps-heading">From question to classroom-ready resource</h2>
               </div>
               <ol className="home-steps home-steps--stacked">
                 {STEPS.map((step, index) => (
@@ -891,7 +891,7 @@ export default function HomePage() {
             <div className="home-audience-copy">
               <div className="home-head">
                 <span className="home-eyebrow">Made for India</span>
-                <h2 id="home-audience-heading">Built for Real Indian Classrooms</h2>
+                <h2 id="home-audience-heading">Built for real Indian classrooms</h2>
               </div>
               <p className="home-audience-lead">
                 Practical AI support for everyday teaching, from lesson planning and classroom activities to
@@ -945,7 +945,7 @@ export default function HomePage() {
             </span>
             <p className="home-seed-eyebrow">Seed Fund recognition</p>
             <h2 id="home-seed-heading">
-              Proudly Supported by <span className="home-seed-accent">Bihar Startup</span>
+              Proudly supported by <span className="home-seed-accent">Bihar Startup</span>
             </h2>
             <p className="home-seed-copy">
               SarasTech has received Seed Fund support from Bihar Startup as we build technology that helps teachers plan
@@ -960,7 +960,7 @@ export default function HomePage() {
               <div className="home-head">
                 <span className="home-eyebrow">FAQ</span>
                 {/* Not shown, but kept: it names the section for assistive tech (aria-labelledby above) and keeps the page's heading outline. */}
-                <h2 id="home-faq-heading" className="visually-hidden">Frequently Asked Questions</h2>
+                <h2 id="home-faq-heading" className="visually-hidden">Frequently asked questions</h2>
               </div>
               {/* A group of buttons, not a <nav>: these switch which questions are shown rather than navigate anywhere. */}
               <div className="home-faq-cats" role="group" aria-label="FAQ categories">
@@ -1059,7 +1059,7 @@ export default function HomePage() {
           </div>
           <FooterSeoColumns />
           <div className="home-footer-col">
-            <h4>Account &amp; Legal</h4>
+            <h4>Account &amp; legal</h4>
             <ul>
               <li>
                 <button type="button" className="home-footer-link-btn" onClick={() => openAuth('login')}>
