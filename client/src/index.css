@@ -707,8 +707,6 @@ button { font-family: inherit; cursor: pointer; }
      Settings, Admin) clear the fixed bottom nav so the last card/content is
      never hidden behind it. */
   .page:not(.coach-shell) { padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)); }
-  /* Keep toasts above the bottom nav. */
-  .toast-stack { bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + 0.8rem); }
 
   /* Collapse the TopBar's profile chip to the avatar (scoped to .topbar so the Sidebar footer's full-width copy is unaffected).
      The trigger stays tappable so Settings / Sign out remain reachable; name and role show in the dropdown. */
@@ -2978,30 +2976,27 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 }
 
 /* ---- Toast ----
-   A compact bordered surface card, the tint-on-neutral style the app uses for status (.status-pill, .type-tag,
-   .history-item-menu-item.danger), not a solid-fill pill. Small and off to one side of what it reports on, not a wide banner. */
-.toast-stack { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 2000; display: flex; flex-direction: column; gap: 0.4rem; align-items: center; }
+   A solid strip across the very top of the screen, above the top bar, on desktop and phone. It covers only the top bar for a few
+   seconds, never the page content, and ignores clicks so it can't block anything. Solid colours with white text stay readable in
+   light and dark; info is orange, success green, error red. */
+.toast-stack { position: fixed; top: 0; left: 0; right: 0; z-index: 2000; display: flex; flex-direction: column; pointer-events: none; }
 .toast {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  max-width: min(340px, calc(100vw - 2rem));
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.55rem 0.85rem;
-  border-radius: 10px;
-  font-size: 0.83rem;
-  font-weight: 500;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 0.7rem) 1rem 0.7rem;
+  background: #c2410c;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
   line-height: 1.35;
-  box-shadow: var(--shadow);
-  animation: toast-in 0.16s ease;
+  text-align: center;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  animation: toast-in 0.2s ease;
 }
-.toast-success { color: #15803d; border-color: #86efac; background: #f0fdf4; }
-.toast-error { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
-[data-theme='dark'] .toast-success { color: #6ee7a8; border-color: #14532d; background: rgba(20, 83, 45, 0.35); }
-[data-theme='dark'] .toast-error { color: #fca5a5; border-color: #7f1d1d; background: rgba(127, 29, 29, 0.35); }
-@keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
+.toast-success { background: #15803d; }
+.toast-error { background: #b91c1c; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-100%); } }
 
 /* ---- Admin ---------------------------------------------------------------- */
 .admin-main { max-width: 1080px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }

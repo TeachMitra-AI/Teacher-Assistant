@@ -75,6 +75,77 @@ describe('suspension and realtime connections', () => {
     expect(socket.connected).toBe(false);
   });
 
+  // A force-revoke and a password reset end the user's sessions, so they end the open socket too (#27).
+  let seq = 0;
+  async function makeTeacher() {
+    seq += 1;
+    return prisma.user.create({
+      data: {
+        schoolId: fx.schoolA.id,
+        name: `Socket Target ${seq}`,
+        email: `socket-target-${seq}@example.com`,
+        role: 'teacher',
+        status: 'active',
+        passwordHash: await require('bcryptjs').hash(fx.PASSWORD, 10),
+      },
+    });
+  }
+
+  test('an admin force-revoke disconnects the user\'s open socket', async () => {
+    const teacher = await makeTeacher();
+    const socket = connect(await loginAs(app, fx.schoolA, teacher, fx.PASSWORD));
+    await waitForEvent(socket, 'connect');
+
+    const disconnected = waitForEvent(socket, 'disconnect');
+    const res = await request(app)
+      .post(`/api/admin/users/${teacher.id}/revoke-sessions`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+
+    await disconnected;
+    expect(socket.connected).toBe(false);
+  });
+
+  test('a password reset disconnects the user\'s open socket', async () => {
+    const { mockEmailFetch, extractResetToken } = require('./helpers/emailMock');
+    const teacher = await makeTeacher();
+    const socket = connect(await loginAs(app, fx.schoolA, teacher, fx.PASSWORD));
+    await waitForEvent(socket, 'connect');
+
+    const { sent } = mockEmailFetch();
+    try {
+      await request(app).post('/api/auth/forgot-password').send({ email: teacher.email });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const disconnected = waitForEvent(socket, 'disconnect');
+    const res = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: extractResetToken(sent[0]), password: 'my-brand-new-password' });
+    expect(res.status).toBe(200);
+
+    await disconnected;
+    expect(socket.connected).toBe(false);
+  });
+
+  test('after a force-revoke the old token cannot open a new connection, but a fresh sign-in can', async () => {
+    const teacher = await makeTeacher();
+    const oldToken = await loginAs(app, fx.schoolA, teacher, fx.PASSWORD);
+    const res = await request(app)
+      .post(`/api/admin/users/${teacher.id}/revoke-sessions`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+
+    const refused = await waitForEvent(connect(oldToken), 'connect_error');
+    expect(refused.message).toMatch(/session has ended/i);
+
+    // The cutoff is exact to the millisecond but a token's issue time is whole seconds, so sign in after the next one starts.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const fresh = connect(await loginAs(app, fx.schoolA, teacher, fx.PASSWORD));
+    await waitForEvent(fresh, 'connect');
+    expect(fresh.connected).toBe(true);
+  });
+
   test('a suspended teacher cannot open a new realtime connection with the token they already had', async () => {
     const teacher = await prisma.user.findFirst({ where: { email: fx.teacherA2.email, schoolId: fx.schoolA.id } });
     const token = await loginAs(app, fx.schoolA, teacher, fx.PASSWORD);

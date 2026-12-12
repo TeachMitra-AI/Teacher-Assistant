@@ -153,11 +153,12 @@ describe('RBAC', () => {
         // Two super admins exist (fixture + actor), so this one succeeds.
         expect(res.status).toBe(200);
 
-        // Now only `actor` is left. Demoting it must be refused.
+        // Now only `actor` is left. The fixture super admin was just demoted, so its old token no longer carries super_admin
+        // rights (authRequired reads the role per request, #27) and can't be used to touch the last super admin.
         const lastRes = await as('super_admin')(
           request(app).patch(`/api/admin/users/${actor.id}/role`)
         ).send({ role: 'teacher' });
-        expect(lastRes.status).toBe(409);
+        expect(lastRes.status).toBe(403);
         const after = await prisma.user.findUnique({ where: { id: actor.id } });
         expect(after.role).toBe('super_admin');
 
@@ -168,6 +169,37 @@ describe('RBAC', () => {
           where: { id: { in: others.map((u) => u.id) } },
           data: { role: 'super_admin' },
         });
+      }
+    });
+
+    // Since #27 a demoted super admin's token stops working at once, so the 409 guard is no longer reachable one request at a
+    // time. It is still what protects the two-at-once case: each request passes the role check, then the count in the
+    // transaction must stop the second demotion. Whatever the timing, one super admin must be left.
+    test('two super admins demoting each other at once never leave zero super admins', async () => {
+      const others = await prisma.user.findMany({
+        where: { role: 'super_admin' },
+        select: { id: true },
+      });
+      await prisma.user.updateMany({ where: { id: { in: others.map((u) => u.id) } }, data: { role: 'teacher' } });
+      const a = await makeUser('super_admin');
+      const b = await makeUser('super_admin');
+      try {
+        const tokenA = await loginAs(app, fx.schoolA, a, PASSWORD);
+        const tokenB = await loginAs(app, fx.schoolA, b, PASSWORD);
+
+        const [resA, resB] = await Promise.all([
+          request(app).patch(`/api/admin/users/${b.id}/role`).set('Authorization', `Bearer ${tokenA}`).send({ role: 'teacher' }),
+          request(app).patch(`/api/admin/users/${a.id}/role`).set('Authorization', `Bearer ${tokenB}`).send({ role: 'teacher' }),
+        ]);
+
+        // Refused as 403 (the demoting side already lost its role) or 409 (the guard); never both succeeding.
+        expect([resA.status, resB.status].filter((s) => s === 200).length).toBeLessThanOrEqual(1);
+        for (const status of [resA.status, resB.status]) expect([200, 403, 409]).toContain(status);
+        const left = await prisma.user.count({ where: { id: { in: [a.id, b.id] }, role: 'super_admin' } });
+        expect(left).toBeGreaterThanOrEqual(1);
+      } finally {
+        await prisma.user.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { role: 'teacher' } });
+        await prisma.user.updateMany({ where: { id: { in: others.map((u) => u.id) } }, data: { role: 'super_admin' } });
       }
     });
 

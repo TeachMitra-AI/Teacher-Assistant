@@ -14,6 +14,13 @@ export const AUTH_SYNC_KEY = 'auth_session_sync';
 // stops showing an account whose calls are all failing. Without it, a suspended teacher kept seeing the app until a reload.
 export const SESSION_ENDED_EVENT = 'sarastech:session-ended';
 
+// Fired when a signed-in call is refused with 403. A role change shows up this way: the server judges the account on its
+// current role, so a demoted admin's next admin call is refused. AuthProvider re-reads the profile, so the menus follow.
+export const ACCESS_DENIED_EVENT = 'sarastech:access-denied';
+
+// Fired by AuthProvider after the profile re-read finds a different role, so the UI can say so.
+export const ACCESS_CHANGED_EVENT = 'sarastech:access-changed';
+
 // Keys written by the pre-cookie build, when both tokens sat in localStorage. Read once to migrate an existing session, then removed.
 const LEGACY_TOKEN_KEY = 'auth_token';
 const LEGACY_REFRESH_KEY = 'refresh_token';
@@ -251,6 +258,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
 
   if (!res.ok) {
+    // /auth/me is what the listener calls, so its own 403 must not trigger another round.
+    if (res.status === 403 && auth && path !== '/auth/me') window.dispatchEvent(new Event(ACCESS_DENIED_EVENT));
     const body = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
     const message = (body && typeof body.error === 'string' ? body.error : null) || fallbackErrorMessage(res.status);
     const code = body && typeof body.code === 'string' ? body.code : undefined;

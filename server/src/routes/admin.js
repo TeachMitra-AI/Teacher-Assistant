@@ -463,7 +463,8 @@ router.patch('/users/:id/role', authRequired, requireRole('super_admin'), asyncH
 }));
 
 // POST /api/admin/users/:id/revoke-sessions: an admin's "kill a compromised account" tool. It revokes every active
-// refresh-token session, forcing login everywhere within one access-token TTL. Scoped by schoolScope like the other admin routes.
+// refresh-token session, and statusChangedAt ends the access tokens issued before now, so the user is signed out everywhere
+// at once. Scoped by schoolScope like the other admin routes.
 router.post('/users/:id/revoke-sessions', authRequired, requireRole(...ADMIN_ROLES), asyncHandler(async (req, res) => {
   const target = await prisma.user.findUnique({ where: { id: req.params.id } });
   if (!target) return res.status(404).json({ error: 'User not found.' });
@@ -473,10 +474,15 @@ router.post('/users/:id/revoke-sessions', authRequired, requireRole(...ADMIN_ROL
     return res.status(403).json({ error: 'You do not have permission to do this.' });
   }
 
-  const result = await prisma.session.updateMany({
-    where: { userId: target.id, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
+  const now = new Date();
+  const [, result] = await prisma.$transaction([
+    prisma.user.update({ where: { id: target.id }, data: { statusChangedAt: now } }),
+    prisma.session.updateMany({
+      where: { userId: target.id, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+  ]);
+  disconnectUserSockets(target.id);
   res.json({ success: true, revoked: result.count });
 }));
 
