@@ -233,6 +233,50 @@ describe('password reset', () => {
       }
     });
 
+    // A reset also ends the access tokens issued before it (#27), not only the refresh tokens.
+    async function signIn(user, password = PASSWORD) {
+      const res = await http.post('/api/auth/login').send({ email: user.email, password });
+      expect(res.status).toBe(200);
+      return res.body.token;
+    }
+    const me = (token) => http.get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+
+    test('an access token issued before the reset is refused on the next request', async () => {
+      const user = await makeResettableUser();
+      const oldToken = await signIn(user);
+      expect((await me(oldToken)).status).toBe(200);
+
+      const { token } = await requestReset(user.email);
+      const res = await http.post('/api/auth/reset-password').send({ token, password: 'my-brand-new-password' });
+      expect(res.status).toBe(200);
+
+      const after = await me(oldToken);
+      expect(after.status).toBe(401);
+      expect(after.body.error).toMatch(/session has ended/i);
+    });
+
+    test('signing in with the new password after the reset gives a token that works', async () => {
+      const user = await makeResettableUser();
+      const { token } = await requestReset(user.email);
+      await http.post('/api/auth/reset-password').send({ token, password: 'my-brand-new-password' });
+
+      // The cutoff is exact to the millisecond but a token's issue time is whole seconds, so sign in after the next one starts.
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const newToken = await signIn(user, 'my-brand-new-password');
+
+      expect((await me(newToken)).status).toBe(200);
+    });
+
+    test('a reset that is refused leaves the existing access token working', async () => {
+      const user = await makeResettableUser();
+      const oldToken = await signIn(user);
+
+      const res = await http.post('/api/auth/reset-password').send({ token: 'not-a-real-token-value-0123456789', password: 'my-brand-new-password' });
+      expect(res.status).toBe(400);
+
+      expect((await me(oldToken)).status).toBe(200);
+    });
+
     test('a token cannot be redeemed twice', async () => {
       const user = await makeResettableUser();
       const { token } = await requestReset(user.email);

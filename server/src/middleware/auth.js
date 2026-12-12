@@ -52,6 +52,8 @@ const ACCOUNT_INACTIVE_ERROR = 'Your account is no longer active. Please sign in
 
 // Require a valid session; otherwise 401. The token is checked against the account's current status on every request, so
 // suspending a teacher stops their existing access token at once rather than when it expires (up to ACCESS_TOKEN_TTL).
+// The role, school and name come from the same read, not from the token, so a role change applies on the next request
+// instead of after the token expires.
 async function authRequired(req, res, next) {
   const token = getBearerToken(req);
   if (!token) return res.status(401).json({ error: 'Authentication required.' });
@@ -61,10 +63,11 @@ async function authRequired(req, res, next) {
   } catch {
     return res.status(401).json({ error: 'Your session has expired. Please log in again.' });
   }
+  let account;
   try {
-    const account = await prisma.user.findUnique({
+    account = await prisma.user.findUnique({
       where: { id: claims.id },
-      select: { status: true, statusChangedAt: true },
+      select: { status: true, statusChangedAt: true, role: true, schoolId: true, name: true },
     });
     if (!account || account.status !== 'active') {
       return res.status(401).json({ error: ACCOUNT_INACTIVE_ERROR });
@@ -78,7 +81,7 @@ async function authRequired(req, res, next) {
     // Fail closed: if the status can't be read, the request is refused rather than trusted. A 503 tells the client to retry.
     return res.status(503).json({ error: 'We could not verify your session. Please try again.' });
   }
-  req.user = claims;
+  req.user = { ...claims, role: account.role, schoolId: account.schoolId, name: account.name };
   return next();
 }
 

@@ -48,8 +48,16 @@ function initSocketServer(httpServer, { isOriginAllowed, isEnabled }) {
     }
     // A token is only as good as its account: a suspended teacher can't open a new realtime connection either.
     try {
-      const account = await prisma.user.findUnique({ where: { id: socket.user.id }, select: { status: true } });
+      const account = await prisma.user.findUnique({
+        where: { id: socket.user.id },
+        select: { status: true, statusChangedAt: true },
+      });
       if (!account || account.status !== 'active') return next(new Error('Account is no longer active.'));
+      // The same cutoff as authRequired: a token issued before the last suspend, reactivate, password reset or revoke belongs to
+      // a session that ended, so it can't open a new connection either.
+      if (account.statusChangedAt && socket.user.issuedAt * 1000 < account.statusChangedAt.getTime()) {
+        return next(new Error('Your session has ended.'));
+      }
     } catch {
       return next(new Error('Unable to verify your session.'));
     }

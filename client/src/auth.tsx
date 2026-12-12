@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  ACCESS_CHANGED_EVENT,
+  ACCESS_DENIED_EVENT,
   api,
   ApiError,
   AUTH_SYNC_KEY,
@@ -125,6 +127,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
     return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
   }, []);
+
+  // A call was refused with 403. If an admin changed this user's role, the server already judges them on the new one, so
+  // re-read the profile: the menus and routes then follow it, and the user is told. One re-read at a time, so a burst of
+  // refused calls costs one request. A 403 for any other reason finds the same role and changes nothing.
+  const userRef = useRef(user);
+  userRef.current = user;
+  useEffect(() => {
+    let reading = false;
+    async function onAccessDenied() {
+      const current = userRef.current;
+      if (reading || !current) return;
+      reading = true;
+      try {
+        const res = await api<{ user: User; featureFlags: FeatureFlags }>('/auth/me');
+        if (res.user.role !== current.role) {
+          setUser(res.user);
+          setFeatureFlags(res.featureFlags);
+        }
+      } catch {
+        // Leave the user as they are. A 401 here is handled by the api() wrapper like any other call.
+      } finally {
+        reading = false;
+      }
+    }
+    window.addEventListener(ACCESS_DENIED_EVENT, onAccessDenied);
+    return () => window.removeEventListener(ACCESS_DENIED_EVENT, onAccessDenied);
+  }, []);
+
+  // Tells the UI when the signed-in user's role changed, whichever path loaded it: the re-read above, a session resync from
+  // another tab, or a token refresh. Menus and routes follow the role, so the user must always be told why they moved.
+  // Only the same account counts: signing in as someone else, or signing out, is not a role change.
+  const seenRef = useRef<{ id: string; role: string } | null>(null);
+  useEffect(() => {
+    const seen = seenRef.current;
+    if (user && seen && seen.id === user.id && seen.role !== user.role) {
+      window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));
+    }
+    seenRef.current = user ? { id: user.id, role: user.role } : null;
+  }, [user]);
 
   // Cross-tab session sync. The 'storage' event fires only in OTHER same-origin tabs, so this reacts to another tab's
   // sign-in/out and can't loop on its own writes. The tab that performs the login/logout updates its own state directly.

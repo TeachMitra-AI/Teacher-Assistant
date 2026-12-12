@@ -14,6 +14,7 @@ const { prisma } = require('../lib/db');
 const { asyncHandler } = require('../lib/asyncHandler');
 const { isUniqueConstraintError, isRecordNotFoundError } = require('../lib/prismaErrors');
 const { sendPasswordResetEmail } = require('../lib/email');
+const { disconnectUserSockets } = require('../lib/socketServer');
 // Called through the module object so a test can substitute the one function that reaches Google.
 const googleAuth = require('../lib/googleAuth');
 const { getEffectiveFeatureFlags } = require('../lib/systemSettings');
@@ -586,22 +587,25 @@ router.post('/reset-password', asyncHandler(async (req, res) => {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
+  const now = new Date();
   await prisma.$transaction([
     // Clear the lockout counters: someone who locked themselves out guessing is who uses "forgot password", and they
-    // shouldn't hit a 423 right after a successful reset.
+    // shouldn't hit a 423 right after a successful reset. statusChangedAt ends the access tokens issued before now (see
+    // authRequired), so they stop working at once instead of when they expire.
     prisma.user.update({
       where: { id: record.userId },
-      data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      data: { passwordHash, failedLoginCount: 0, lockedUntil: null, statusChangedAt: now },
     }),
     prisma.passwordResetToken.update({
       where: { id: record.id },
-      data: { usedAt: new Date() },
+      data: { usedAt: now },
     }),
     prisma.session.updateMany({
       where: { userId: record.userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: now },
     }),
   ]);
+  disconnectUserSockets(record.userId);
 
   return res.json({ ok: true });
 }));

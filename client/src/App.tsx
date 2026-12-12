@@ -11,7 +11,8 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './auth';
 import { trackPageView } from './lib/analytics';
 import { OnboardingProvider } from './onboarding';
-import { ToastProvider } from './components/Toast';
+import { ToastProvider, useToast } from './components/Toast';
+import { ACCESS_CHANGED_EVENT } from './api';
 import { NotificationProvider } from './components/Notifications';
 import { HelpSupportProvider } from './components/HelpSupport';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -175,6 +176,17 @@ function AppRoutes() {
   );
 }
 
+// Tells the user when their role changed during the session (AuthProvider fires the event once it has re-read the profile).
+function AccessChangedNotice() {
+  const { show } = useToast();
+  useEffect(() => {
+    const onChanged = () => show('Your access has changed.', 'info');
+    window.addEventListener(ACCESS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(ACCESS_CHANGED_EVENT, onChanged);
+  }, [show]);
+  return null;
+}
+
 // Everything that lived inside <BrowserRouter>, moved here unchanged so it can sit under the data router below.
 // HelpSupportProvider and NotificationProvider sit inside Auth+Toast (they need both) and outside ErrorBoundary, so the
 // "Report this" button in the crash fallback still has a live provider. They're spliced in between Toast and
@@ -185,6 +197,7 @@ function AppShell() {
       <ScrollToTop />
       <AuthProvider>
         <ToastProvider>
+          <AccessChangedNotice />
           <NotificationProvider>
             <HelpSupportProvider>
               <ErrorBoundary>

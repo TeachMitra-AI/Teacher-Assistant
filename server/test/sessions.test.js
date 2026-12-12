@@ -151,6 +151,62 @@ describe('session / refresh-token revocation', () => {
     expect(res.status).toBe(403);
   });
 
+  // A force-revoke also ends the access tokens issued before it (#27), not only the refresh tokens. Own users, so the
+  // cutoff it sets doesn't disturb the shared fixtures.
+  describe('force-revoke and access tokens', () => {
+    const bcrypt = require('bcryptjs');
+    let seq = 0;
+    async function makeTeacher() {
+      seq += 1;
+      return prisma.user.create({
+        data: {
+          schoolId: fx.schoolA.id,
+          name: `Revoke Target ${seq}`,
+          email: `revoke-target-${seq}@example.com`,
+          role: 'teacher',
+          status: 'active',
+          passwordHash: await bcrypt.hash(PASSWORD, 10),
+        },
+      });
+    }
+    const me = (token) => http.get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    const revoke = (target, token) => http.post(`/api/admin/users/${target.id}/revoke-sessions`).set('Authorization', `Bearer ${token}`);
+
+    test('the access token the user already holds is refused on the next request', async () => {
+      const target = await makeTeacher();
+      const held = await login(target);
+      const admin = await login(fx.schoolAdminA);
+      expect((await me(held.token)).status).toBe(200);
+
+      expect((await revoke(target, admin.token)).status).toBe(200);
+
+      const after = await me(held.token);
+      expect(after.status).toBe(401);
+      expect(after.body.error).toMatch(/session has ended/i);
+    });
+
+    test('the user can sign in again afterwards and the new token works', async () => {
+      const target = await makeTeacher();
+      const admin = await login(fx.schoolAdminA);
+      await revoke(target, admin.token);
+
+      // The cutoff is exact to the millisecond but a token's issue time is whole seconds, so sign in after the next one starts.
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const again = await login(target);
+
+      expect((await me(again.token)).status).toBe(200);
+    });
+
+    test('a refused revoke outside the admin\'s scope leaves the other user\'s access token working', async () => {
+      const other = await login(fx.teacherB, fx.schoolB);
+      const admin = await login(fx.schoolAdminA);
+
+      expect((await revoke(fx.teacherB, admin.token)).status).toBe(403);
+
+      expect((await me(other.token)).status).toBe(200);
+    });
+  });
+
   test('an expired access token is rejected by authRequired', async () => {
     const expired = jwt.sign(
       { sub: fx.teacherA.id, role: 'teacher', schoolId: fx.schoolA.id, name: fx.teacherA.name },
