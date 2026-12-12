@@ -3,6 +3,7 @@
 // MarkAttendanceScreen.test.tsx's coverage shape for Attendance).
 // api/classroomApi.ts is mocked.
 import React from 'react';
+import { Alert } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { ThemeProvider } from '../../../../theme/ThemeContext';
 import { ApiError } from '../../../../api/client';
@@ -64,8 +65,8 @@ describe('FeeStatusScreen', () => {
     });
 
     await waitFor(() => expect(screen.getByText('Asha')).toBeTruthy());
-    expect(screen.getByTestId('fee-status-s1').props.children).toEqual(['Pending', ' (₹500)']);
-    expect(screen.getByTestId('fee-status-s2').props.children).toEqual(['Partial', ' (₹500)']);
+    expect(screen.getByTestId('fee-status-s1').props.children).toBe('Pending · Owes ₹500');
+    expect(screen.getByTestId('fee-status-s2').props.children).toBe('Partial · Paid ₹200 · Owes ₹300');
   });
 
   it('the save button stays disabled until the draft amount actually changes', async () => {
@@ -100,10 +101,41 @@ describe('FeeStatusScreen', () => {
     expect(setFeeAmount).toHaveBeenCalledTimes(1);
     expect(setFeeAmount).toHaveBeenCalledWith('s1', PERIOD, 500);
 
-    await waitFor(() => expect(screen.getByTestId('fee-status-s1').props.children).toEqual(['Paid', ' (₹500)']));
+    await waitFor(() => expect(screen.getByTestId('fee-status-s1').props.children).toBe('Paid ₹500'));
     expect(screen.getByTestId('fee-save-s1').props.accessibilityState?.disabled).toBe(true);
     // Paid count in the summary strip reflects the merge, not a re-fetch.
     expect(getFeeStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before saving an amount above the fee, and saves only on "Save anyway"', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    getFeeStatus.mockResolvedValueOnce(BOARD_RESPONSE);
+    await act(async () => {
+      renderScreen();
+    });
+    await waitFor(() => expect(screen.getByText('Asha')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByTestId('fee-amount-input-s1'), '900');
+    await fireEvent.press(screen.getByTestId('fee-save-s1'));
+
+    expect(alert).toHaveBeenCalledTimes(1);
+    const [, message, buttons] = alert.mock.calls[0];
+    expect(message).toContain('is ₹500. You entered ₹900, which is ₹400 more.');
+    expect(buttons?.map((b) => b.text)).toEqual(['Cancel', 'Save anyway']);
+    // Nothing is sent while the question is open, and Cancel has no handler to send it.
+    expect(setFeeAmount).not.toHaveBeenCalled();
+    expect(buttons?.[0].onPress).toBeUndefined();
+
+    setFeeAmount.mockResolvedValueOnce({
+      id: 'f1', studentId: 's1', classId: 'c1', period: PERIOD, status: 'paid', amount: 900, expectedAmount: 500, updatedAt: '',
+    });
+    await act(async () => {
+      buttons?.[1].onPress?.();
+    });
+
+    expect(setFeeAmount).toHaveBeenCalledWith('s1', PERIOD, 900);
+    await waitFor(() => expect(screen.getByTestId('fee-status-s1').props.children).toBe('Overpaid · Paid ₹900 (+₹400)'));
+    alert.mockRestore();
   });
 
   it('shows an inline error and leaves the draft untouched when the save fails', async () => {
@@ -120,7 +152,7 @@ describe('FeeStatusScreen', () => {
 
     await waitFor(() => expect(screen.getByText('Could not reach the server.')).toBeTruthy());
     // Still pending — the failed save never touched local state.
-    expect(screen.getByTestId('fee-status-s1').props.children).toEqual(['Pending', ' (₹500)']);
+    expect(screen.getByTestId('fee-status-s1').props.children).toBe('Pending · Owes ₹500');
     expect(screen.getByTestId('fee-save-s1').props.accessibilityState?.disabled).toBe(false);
   });
 

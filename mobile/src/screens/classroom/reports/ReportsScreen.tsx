@@ -217,8 +217,8 @@ export function ReportsScreen({ route }: Props) {
                     <View style={styles.rowText}>
                       <ThemedText style={styles.name}>{item.name}</ThemedText>
                       {item.rollNumber && <ThemedText variant="muted" style={styles.roll}>Roll {item.rollNumber}</ThemedText>}
+                      <ThemedText variant="muted" style={styles.badge}>{feeBadgeText(item)}</ThemedText>
                     </View>
-                    <ThemedText variant="muted" style={styles.badge}>{feeBadgeText(item)}</ThemedText>
                   </View>
                 )}
               />
@@ -262,13 +262,13 @@ const styles = StyleSheet.create({
   hint: { fontSize: 13 },
   list: { gap: spacing.sm },
   row: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md,
+    flexDirection: 'row', alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, padding: spacing.md, minHeight: 56,
   },
   rowText: { flex: 1, gap: 2 },
   name: { fontSize: 15, fontWeight: '600' },
   roll: { fontSize: 12 },
-  badge: { fontSize: 13, fontWeight: '600', textAlign: 'right' },
+  badge: { fontSize: 13, fontWeight: '600' },
   emptyIconWell: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { marginTop: spacing.sm, textAlign: 'center' },
   emptyHint: { textAlign: 'center', paddingHorizontal: spacing.xl },

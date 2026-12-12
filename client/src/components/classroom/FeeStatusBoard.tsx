@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Check, Wallet } from 'lucide-react';
 import { useToast } from '../Toast';
+import ConfirmDialog from '../ConfirmDialog';
 import { ApiError } from '../../api';
 import { getFeeStatus, setFeeAmount } from '../../lib/classroomApi';
 import { addMonths, currentMonthString, formatMonthLabel } from '../../lib/classroomDate';
-import type { ClassFeeStatus, FeeStatus } from '../../types';
+import { feeBadgeText, isOverpaid } from '../../lib/feeBadge';
+import type { ClassFeeStatus, StudentFeeStatus } from '../../types';
 
 const CURRENT_MONTH = currentMonthString();
-
-function statusLabel(status: FeeStatus): string {
-  if (status === 'paid') return 'Paid';
-  if (status === 'partial') return 'Partial';
-  return 'Pending';
-}
 
 // One class's month-wise fee status (docs/fee-tracking-amounts-plan.md). Each student has an amount-paid input; status
 // (paid/partial/pending) is derived server-side from that amount vs the class's fee amount, never set here. Unlike
@@ -27,6 +23,8 @@ export default function FeeStatusBoard({ classId, className }: { classId: string
   const [savingId, setSavingId] = useState<string | null>(null);
   // Local text-entry state per student, kept apart from `board` so typing doesn't fight the loaded/optimistic amount until saved.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // An amount above the fee waiting for "Save anyway"; `amount` here is the typed one, not the saved one.
+  const [overpayment, setOverpayment] = useState<StudentFeeStatus | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +70,13 @@ export default function FeeStatusBoard({ classId, className }: { classId: string
     } finally {
       setSavingId(null);
     }
+  }
+
+  function requestSave(student: StudentFeeStatus, amount: number) {
+    if (savingId) return;
+    const entered = { ...student, amount };
+    if (isOverpaid(entered)) setOverpayment(entered);
+    else save(student.studentId, amount);
   }
 
   return (
@@ -142,8 +147,7 @@ export default function FeeStatusBoard({ classId, className }: { classId: string
                     </div>
                     <div className="classroom-att-actions">
                       <span className={`classroom-att-btn ${s.status} active`} aria-hidden="true">
-                        {statusLabel(s.status)}
-                        {s.expectedAmount != null && ` (₹${s.expectedAmount})`}
+                        {feeBadgeText(s)}
                       </span>
                       <input
                         type="number"
@@ -161,7 +165,7 @@ export default function FeeStatusBoard({ classId, className }: { classId: string
                         title="Save amount paid"
                         aria-label={`Save amount paid for ${s.name}`}
                         disabled={savingId === s.studentId || !dirty || draftAmount < 0 || !Number.isInteger(draftAmount)}
-                        onClick={() => save(s.studentId, draftAmount)}
+                        onClick={() => requestSave(s, draftAmount)}
                       >
                         <Check size={15} aria-hidden="true" />
                       </button>
@@ -173,6 +177,22 @@ export default function FeeStatusBoard({ classId, className }: { classId: string
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={overpayment !== null}
+        title="Amount is more than the fee"
+        body={
+          overpayment?.expectedAmount != null
+            ? `${overpayment.name}'s fee for ${formatMonthLabel(period)} is ₹${overpayment.expectedAmount}. You entered ₹${overpayment.amount}, which is ₹${overpayment.amount - overpayment.expectedAmount} more.`
+            : ''
+        }
+        confirmLabel="Save anyway"
+        onConfirm={() => {
+          if (overpayment) save(overpayment.studentId, overpayment.amount);
+          setOverpayment(null);
+        }}
+        onCancel={() => setOverpayment(null)}
+      />
     </div>
   );
 }

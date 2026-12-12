@@ -6,16 +6,17 @@ function student(overrides: Partial<StudentFeeStatus> = {}): StudentFeeStatus {
 }
 
 describe('feeBadgeText', () => {
-  it('shows "No fee amount set" when the class has no fee amount', () => {
-    expect(feeBadgeText(student({ expectedAmount: null }))).toBe('No fee amount set');
+  it('shows only paid or pending when the class has no fee amount', () => {
+    expect(feeBadgeText(student({ expectedAmount: null }))).toBe('Pending');
+    expect(feeBadgeText(student({ status: 'paid', amount: 900, expectedAmount: null }))).toBe('Paid ₹900');
   });
 
   it('shows what is owed when pending', () => {
-    expect(feeBadgeText(student({ status: 'pending', amount: 0, expectedAmount: 500 }))).toBe('Owes ₹500');
+    expect(feeBadgeText(student({ status: 'pending', amount: 0, expectedAmount: 500 }))).toBe('Pending · Owes ₹500');
   });
 
   it('shows paid amount and remaining owed when partial', () => {
-    expect(feeBadgeText(student({ status: 'partial', amount: 200, expectedAmount: 500 }))).toBe('Paid ₹200 · Owes ₹300');
+    expect(feeBadgeText(student({ status: 'partial', amount: 200, expectedAmount: 500 }))).toBe('Partial · Paid ₹200 · Owes ₹300');
   });
 
   it('shows just the paid amount when paid exactly', () => {
@@ -23,7 +24,7 @@ describe('feeBadgeText', () => {
   });
 
   it('shows the extra amount when overpaid', () => {
-    expect(feeBadgeText(student({ status: 'paid', amount: 600, expectedAmount: 500 }))).toBe('Paid ₹600 · ₹100 extra');
+    expect(feeBadgeText(student({ status: 'paid', amount: 600, expectedAmount: 500 }))).toBe('Overpaid · Paid ₹600 (+₹100)');
   });
 });
 

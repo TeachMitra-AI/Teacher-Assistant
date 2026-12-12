@@ -5,15 +5,12 @@ import { useToast } from '../Toast';
 import { ApiError } from '../../api';
 import { getFeeStatus, downloadFeesReport } from '../../lib/classroomApi';
 import { addMonths, currentMonthString, formatMonthLabel } from '../../lib/classroomDate';
+import { feeBadgeText, isOverpaid } from '../../lib/feeBadge';
 import type { ClassFeeStatus, FeeStatus, StudentFeeStatus } from '../../types';
 
 type TileFilter = 'all' | FeeStatus | 'overpaid';
 
 const STATUS_LABEL: Record<FeeStatus, string> = { paid: 'Paid', partial: 'Partial', pending: 'Pending' };
-
-function isOverpaid(s: StudentFeeStatus): boolean {
-  return s.expectedAmount != null && s.amount > s.expectedAmount;
-}
 
 // The fees API already orders perStudent by roll number (server/src/lib/classroomFees.js); re-sorted here too, since a teacher
 // scans a fee report roll-wise. Numeric rolls sort numerically ("2" before "10"); non-numeric or missing rolls sort after,
@@ -25,21 +22,6 @@ function byRollNumber(a: StudentFeeStatus, b: StudentFeeStatus): number {
   if (!Number.isNaN(an)) return -1;
   if (!Number.isNaN(bn)) return 1;
   return a.name.localeCompare(b.name);
-}
-
-function feeBadgeText(s: StudentFeeStatus): string {
-  if (s.expectedAmount == null) return 'No fee amount set';
-  const owed = s.expectedAmount - s.amount;
-  switch (s.status) {
-    case 'paid': {
-      const extra = s.amount - s.expectedAmount;
-      return extra > 0 ? `Paid ₹${s.amount} · ₹${extra} extra` : `Paid ₹${s.amount}`;
-    }
-    case 'partial':
-      return `Paid ₹${s.amount} · Owes ₹${owed}`;
-    default:
-      return `Owes ₹${owed}`;
-  }
 }
 
 const CURRENT_MONTH = currentMonthString();

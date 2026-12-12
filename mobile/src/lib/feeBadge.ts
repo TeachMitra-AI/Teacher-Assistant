@@ -1,7 +1,6 @@
-// Ported verbatim from client/src/components/classroom/ReportsPanel.tsx's
-// feeBadgeText/isOverpaid/STATUS_LABEL — the same fee-status badge text a
-// teacher sees on the web Reports tab, kept identical so a screenshot from
-// either platform reads the same.
+// Mirrors client/src/lib/feeBadge.ts — the same fee-status badge text a
+// teacher sees on the web, used by the Fees and Reports screens so both
+// platforms and both screens read the same.
 import type { FeeStatus, StudentFeeStatus } from '../types';
 
 export const FEE_STATUS_LABEL: Record<FeeStatus, string> = { paid: 'Paid', partial: 'Partial', pending: 'Pending' };
@@ -11,16 +10,15 @@ export function isOverpaid(s: StudentFeeStatus): boolean {
 }
 
 export function feeBadgeText(s: StudentFeeStatus): string {
-  if (s.expectedAmount == null) return 'No fee amount set';
+  if (s.expectedAmount == null) return s.amount > 0 ? `Paid ₹${s.amount}` : 'Pending';
+  if (isOverpaid(s)) return `Overpaid · Paid ₹${s.amount} (+₹${s.amount - s.expectedAmount})`;
   const owed = s.expectedAmount - s.amount;
   switch (s.status) {
-    case 'paid': {
-      const extra = s.amount - s.expectedAmount;
-      return extra > 0 ? `Paid ₹${s.amount} · ₹${extra} extra` : `Paid ₹${s.amount}`;
-    }
+    case 'paid':
+      return `Paid ₹${s.amount}`;
     case 'partial':
-      return `Paid ₹${s.amount} · Owes ₹${owed}`;
+      return `Partial · Paid ₹${s.amount} · Owes ₹${owed}`;
     default:
-      return `Owes ₹${owed}`;
+      return `Pending · Owes ₹${owed}`;
   }
 }
