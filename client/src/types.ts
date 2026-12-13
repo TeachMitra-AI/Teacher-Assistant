@@ -315,6 +315,8 @@ export interface AdminSchool {
   district?: string | null;
   state?: string | null;
   users: number;
+  /** The school sign-ups without a code land at: it can't be deleted or have its code changed. */
+  isDefault?: boolean;
 }
 
 export interface AdminUser {

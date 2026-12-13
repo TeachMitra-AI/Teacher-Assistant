@@ -12,6 +12,7 @@ const { z } = require('zod');
 
 const { prisma } = require('../lib/db');
 const { asyncHandler } = require('../lib/asyncHandler');
+const { DEFAULT_REGISTRATION_SCHOOL_CODE } = require('../lib/defaultSchool');
 const { isUniqueConstraintError, isRecordNotFoundError } = require('../lib/prismaErrors');
 const { sendPasswordResetEmail } = require('../lib/email');
 const { disconnectUserSockets } = require('../lib/socketServer');
@@ -205,10 +206,6 @@ const passwordChangeSchema = z.object({
 function normalizeCode(code) {
   return code.trim().toUpperCase();
 }
-
-// The school a sign-up lands at when no schoolCode is supplied. It must name an existing School, and this one
-// already has a school_admin to review new accounts.
-const DEFAULT_REGISTRATION_SCHOOL_CODE = 'RAMPUR01';
 
 // The approval gate shared by both sign-in methods so they can't drift on who may enter. Returns the error code
 // for a 403, or null if the account may proceed. The strings are a contract the client branches on, not display copy.

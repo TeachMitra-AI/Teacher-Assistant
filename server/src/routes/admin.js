@@ -9,6 +9,8 @@ const { prisma } = require('../lib/db');
 const { asyncHandler } = require('../lib/asyncHandler');
 const { authRequired, requireRole } = require('../middleware/auth');
 const { disconnectUserSockets } = require('../lib/socketServer');
+const { DEFAULT_REGISTRATION_SCHOOL_CODE } = require('../lib/defaultSchool');
+const { isUniqueConstraintError, isRecordNotFoundError } = require('../lib/prismaErrors');
 
 const router = express.Router();
 
@@ -176,6 +178,7 @@ router.get('/schools', authRequired, requireRole('super_admin'), asyncHandler(as
       district: s.district,
       state: s.state,
       users: s._count.users,
+      isDefault: s.code === DEFAULT_REGISTRATION_SCHOOL_CODE,
     })),
     total,
     page,
@@ -206,6 +209,110 @@ router.post('/schools', authRequired, requireRole('super_admin'), asyncHandler(a
     data: { name: data.name, code, district: data.district, state: data.state },
   });
   res.status(201).json({ school });
+}));
+
+// PATCH /api/admin/schools/:id — super_admin edits a school. The body is the whole form, validated like a create, so
+// an omitted or blank district/state clears it. Audit Events for schools carry no schoolId: one would count as a
+// linked record and block deleting the school later.
+router.patch('/schools/:id', authRequired, requireRole('super_admin'), asyncHandler(async (req, res) => {
+  const parsed = schoolSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid school details.' });
+  }
+  const { name, district, state } = parsed.data;
+  const code = parsed.data.code.toUpperCase();
+
+  const current = await prisma.school.findUnique({ where: { id: req.params.id } });
+  if (!current) return res.status(404).json({ error: 'School not found.' });
+
+  if (code !== current.code) {
+    if (current.code === DEFAULT_REGISTRATION_SCHOOL_CODE) {
+      return res.status(409).json({ error: 'The code of the default sign-up school cannot be changed.' });
+    }
+    const taken = await prisma.school.findUnique({ where: { code } });
+    if (taken) return res.status(409).json({ error: 'A school with this code already exists.' });
+  }
+
+  try {
+    const [school] = await prisma.$transaction([
+      prisma.school.update({
+        where: { id: current.id },
+        data: { name, code, district: district || null, state: state || null },
+      }),
+      prisma.event.create({
+        data: {
+          userId: req.user.id,
+          type: 'school_updated',
+          metadata: JSON.stringify({ targetSchoolId: current.id, fromCode: current.code, toCode: code }),
+        },
+      }),
+    ]);
+    return res.json({ school });
+  } catch (err) {
+    if (isUniqueConstraintError(err)) return res.status(409).json({ error: 'A school with this code already exists.' });
+    if (isRecordNotFoundError(err)) return res.status(404).json({ error: 'School not found.' });
+    throw err;
+  }
+}));
+
+// Every relation on School. Any one of them keeps the school from being deleted. They are checked here rather than left
+// to the database because conversations cascade, so SQLite would delete them along with the school.
+const SCHOOL_LINKED_RECORDS = {
+  users: 'users',
+  queries: 'questions',
+  resources: 'saved resources',
+  schoolClasses: 'classes',
+  conversations: 'conversations',
+  supportTickets: 'support tickets',
+  events: 'activity events',
+  teacherAttendances: 'attendance records',
+  holidays: 'holidays',
+  attendanceActivityLogs: 'attendance log entries',
+};
+
+// DELETE /api/admin/schools/:id — super_admin deletes a school that has no users or other records. Nothing is
+// cascaded: a school in use is refused with what is still linked to it.
+router.delete('/schools/:id', authRequired, requireRole('super_admin'), asyncHandler(async (req, res) => {
+  const inUse = (details) => `This school can't be deleted because it has linked records${details}. Nothing was removed.`;
+
+  try {
+    const refusal = await prisma.$transaction(async (tx) => {
+      const school = await tx.school.findUnique({
+        where: { id: req.params.id },
+        include: {
+          _count: { select: Object.fromEntries(Object.keys(SCHOOL_LINKED_RECORDS).map((key) => [key, true])) },
+          attendanceConfig: { select: { id: true } },
+        },
+      });
+      if (!school) return { status: 404, error: 'School not found.' };
+      if (school.code === DEFAULT_REGISTRATION_SCHOOL_CODE) {
+        return { status: 409, error: 'The default sign-up school cannot be deleted.' };
+      }
+
+      const linked = Object.entries(SCHOOL_LINKED_RECORDS)
+        .filter(([key]) => school._count[key] > 0)
+        .map(([key, label]) => `${label}: ${school._count[key]}`);
+      if (school.attendanceConfig) linked.push('attendance settings');
+      if (linked.length) return { status: 409, error: inUse(` (${linked.join(', ')})`) };
+
+      await tx.school.delete({ where: { id: school.id } });
+      await tx.event.create({
+        data: {
+          userId: req.user.id,
+          type: 'school_deleted',
+          metadata: JSON.stringify({ targetSchoolId: school.id, code: school.code }),
+        },
+      });
+      return null;
+    });
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error });
+    return res.json({ success: true });
+  } catch (err) {
+    // A record linked between the check and the delete trips the foreign key.
+    if (err?.code === 'P2003') return res.status(409).json({ error: inUse('') });
+    if (isRecordNotFoundError(err)) return res.status(404).json({ error: 'School not found.' });
+    throw err;
+  }
 }));
 
 // Shared DTO for both user listings below — never includes a password hash,

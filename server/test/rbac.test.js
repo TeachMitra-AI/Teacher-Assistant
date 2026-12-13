@@ -70,6 +70,27 @@ describe('RBAC', () => {
     });
   });
 
+  describe('PATCH and DELETE /api/admin/schools/:id (super_admin only)', () => {
+    const send = (method, id) =>
+      request(app)[method](`/api/admin/schools/${id}`).send({ name: 'Changed Name', code: 'RBAC-CHANGED' });
+
+    test.each(['teacher', 'school_admin', 'resource_person'])('%s is denied and nothing changes', async (role) => {
+      for (const method of ['patch', 'delete']) {
+        const res = await as(role)(send(method, fx.schoolA.id));
+        expect(res.status).toBe(403);
+      }
+      const after = await prisma.school.findUnique({ where: { id: fx.schoolA.id } });
+      expect(after).toMatchObject({ name: fx.schoolA.name, code: fx.schoolA.code });
+    });
+
+    test('a missing token is a 401', async () => {
+      for (const method of ['patch', 'delete']) {
+        const res = await send(method, fx.schoolA.id);
+        expect(res.status).toBe(401);
+      }
+    });
+  });
+
   describe('GET /api/admin/users', () => {
     test.each(['school_admin', 'resource_person', 'super_admin'])('%s is allowed', async (role) => {
       const res = await as(role)(request(app).get('/api/admin/users'));

@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Search } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import AdminTabs from '../components/AdminTabs';
@@ -13,6 +13,8 @@ import {
   changeUserRole,
   setAccountStatus,
   createSchool as createSchoolApi,
+  updateSchool,
+  deleteSchool,
   decidePendingUser,
   listAdminSchools,
   listAdminUsers,
@@ -77,35 +79,98 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
   );
   const schools = usePagedList<AdminSchool>(fetchSchools, '');
 
-  // New-school form state.
+  // School form state. The one form adds a school, or edits `editing` when set.
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [district, setDistrict] = useState('');
   const [state, setState] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<AdminSchool | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
-  async function createSchool(e: FormEvent) {
+  function resetSchoolForm() {
+    setEditing(null);
+    setName(''); setCode(''); setDistrict(''); setState('');
+  }
+
+  function startEdit(school: AdminSchool) {
+    setEditing(school);
+    setName(school.name);
+    setCode(school.code);
+    setDistrict(school.district ?? '');
+    setState(school.state ?? '');
+    // Focusing also scrolls the form, which sits above the table, into view.
+    nameInputRef.current?.focus();
+  }
+
+  async function saveSchool(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || code.trim().length < 3) {
       show('Enter a name and a code of at least 3 characters', 'error');
       return;
     }
-    setCreating(true);
+    setSaving(true);
+    const input = {
+      name: name.trim(),
+      code: code.trim().toUpperCase(),
+      district: district.trim() || undefined,
+      state: state.trim() || undefined,
+    };
     try {
-      await createSchoolApi({
-        name: name.trim(),
-        code: code.trim().toUpperCase(),
-        district: district.trim() || undefined,
-        state: state.trim() || undefined,
-      });
-      setName(''); setCode(''); setDistrict(''); setState('');
-      show('School created', 'success');
-      // Refetch rather than unshift: with server-side paging the new school belongs where the sort and search put it, and `total` moves with it.
-      await schools.refetch();
+      if (editing) await updateSchool(editing.id, input);
+      else await createSchoolApi(input);
+      resetSchoolForm();
+      show(editing ? 'School updated' : 'School created', 'success');
+      // Refetch rather than unshift: with server-side paging the school belongs where the sort and search put it, and `total` moves with it.
+      // The user tables show each school's name and code, so an edit reloads them too.
+      await Promise.all(editing ? [schools.refetch(), users.refetch(), pending.refetch()] : [schools.refetch()]);
     } catch (err) {
-      show(err instanceof ApiError ? err.message : 'Could not create school', 'error');
+      show(err instanceof ApiError ? err.message : `Could not ${editing ? 'update' : 'create'} school`, 'error');
+      // The school was deleted elsewhere: leave edit mode and reload the list.
+      if (editing && err instanceof ApiError && err.status === 404) {
+        resetSchoolForm();
+        await schools.refetch();
+      }
     } finally {
-      setCreating(false);
+      setSaving(false);
+    }
+  }
+
+  const [pendingDelete, setPendingDelete] = useState<AdminSchool | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  function closeDeleteDialog() {
+    setPendingDelete(null);
+    setDeleteError('');
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteSchool(target.id);
+      closeDeleteDialog();
+      if (editing?.id === target.id) resetSchoolForm();
+      show('School deleted', 'success');
+      // Removing the only row of a later page would leave it empty; changing the page fetches by itself.
+      if (schools.items.length === 1 && schools.page > 1) schools.setPage(schools.page - 1);
+      else await schools.refetch();
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Could not delete school';
+      if (err instanceof ApiError && err.status === 404) {
+        closeDeleteDialog();
+        if (editing?.id === target.id) resetSchoolForm();
+        show(message, 'error');
+        await schools.refetch();
+      } else {
+        // The dialog stays open so the reason (what is still linked) can be read.
+        setDeleteError(message);
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -201,14 +266,25 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
         {isSuperAdmin && (
           <section className="manage-section">
             <h2>Schools</h2>
-            <form className="school-form" onSubmit={createSchool}>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="School name" />
-              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code (e.g. RAMPUR03)" autoCapitalize="characters" />
+            {editing && (
+              <p role="status">
+                Editing <strong>{editing.name}</strong>
+                {editing.isDefault && '. This is the default sign-up school, so its code cannot be changed.'}
+              </p>
+            )}
+            <form className="school-form" onSubmit={saveSchool}>
+              <input ref={nameInputRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="School name" />
+              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code (e.g. RAMPUR03)" autoCapitalize="characters" readOnly={editing?.isDefault} />
               <input value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="District (optional)" />
               <input value={state} onChange={(e) => setState(e.target.value)} placeholder="State (optional)" />
-              <button type="submit" className="btn-primary" disabled={creating}>
-                {creating ? 'Adding…' : 'Add school'}
+              <button type="submit" className="btn-primary" disabled={saving}>
+                {editing ? (saving ? 'Saving…' : 'Save changes') : (saving ? 'Adding…' : 'Add school')}
               </button>
+              {editing && (
+                <button type="button" className="btn-text" onClick={resetSchoolForm} disabled={saving}>
+                  Cancel
+                </button>
+              )}
             </form>
 
             <div className="table-controls">
@@ -227,18 +303,18 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Name</th><th>Code</th><th>District</th><th>Teachers</th></tr>
+                  <tr><th>Name</th><th>Code</th><th>District</th><th>Teachers</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                   {schools.loading && (
-                    <tr><td colSpan={4} className="table-empty">Loading…</td></tr>
+                    <tr><td colSpan={5} className="table-empty">Loading…</td></tr>
                   )}
                   {!schools.loading && schools.error && (
-                    <tr><td colSpan={4} className="table-empty">{schools.error}</td></tr>
+                    <tr><td colSpan={5} className="table-empty">{schools.error}</td></tr>
                   )}
                   {!schools.loading && !schools.error && schools.items.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="table-empty">
+                      <td colSpan={5} className="table-empty">
                         {schools.isFiltering ? 'No schools match your search.' : 'No schools yet.'}
                       </td>
                     </tr>
@@ -249,6 +325,16 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
                       <td><code>{s.code}</code></td>
                       <td>{s.district || '—'}</td>
                       <td>{s.users}</td>
+                      <td>
+                        <button type="button" className="btn-text" onClick={() => startEdit(s)} aria-label={`Edit ${s.name}`}>
+                          Edit
+                        </button>
+                        {!s.isDefault && (
+                          <button type="button" className="btn-text" onClick={() => setPendingDelete(s)} aria-label={`Delete ${s.name}`}>
+                            Delete
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -491,6 +577,20 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
           />
         </section>
       </main>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete ${pendingDelete.name}?`}
+          body="Only a school with no users or other records can be deleted, and this cannot be undone. If this school has any, nothing is removed."
+          confirmLabel="Delete school"
+          tone="danger"
+          busy={deleting}
+          error={deleteError}
+          onConfirm={confirmDelete}
+          onCancel={closeDeleteDialog}
+        />
+      )}
 
       {pendingStatus && (
         <ConfirmDialog
