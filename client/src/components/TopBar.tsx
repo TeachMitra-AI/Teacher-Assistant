@@ -4,6 +4,7 @@ import { PanelLeft, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../auth';
 import { usePreferences } from '../hooks/usePreferences';
 import { ADMIN_ROLES, NOTIFICATIONS_ENABLED, CLASSROOM_MANAGEMENT_ENABLED, TEACHER_ATTENDANCE_ENABLED } from '../config';
+import { redirectVerticalWheelToHorizontalScroll } from '../lib/horizontalWheelScroll';
 import ProfileMenu from './ProfileMenu';
 import NotificationBell from './Notifications';
 
@@ -64,7 +65,7 @@ export default function TopBar({
         </div>
 
         <div className="topbar-controls">
-          <nav className="topbar-nav" aria-label="Primary">
+          <nav className="topbar-nav" aria-label="Primary" onWheel={redirectVerticalWheelToHorizontalScroll}>
             <Link
               to="/"
               className={`nav-link${location.pathname === '/' ? ' active' : ''}`}

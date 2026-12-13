@@ -210,7 +210,10 @@ button { font-family: inherit; cursor: pointer; }
 .brand-sub { font-size: 0.72rem; color: var(--text-muted); font-weight: 500; letter-spacing: 0.02em; }
 
 /* Controls */
-.topbar-controls { display: flex; align-items: center; gap: 0.35rem; }
+/* min-width:0 lets this item actually shrink to .topbar-inner's available width instead of forcing .topbar-nav's full
+   content width upward — without it, .nav-link's flex-shrink:0 below makes the browser report .topbar-controls' own
+   min-content size as the nav's full width, so it never gets squeezed in the first place. */
+.topbar-controls { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
 .topbar-divider {
   width: 1px;
   height: 26px;
@@ -218,7 +221,23 @@ button { font-family: inherit; cursor: pointer; }
   margin: 0 0.2rem;
   flex-shrink: 0;
 }
-.topbar-nav { display: flex; gap: 0.2rem; }
+/* Scrolls horizontally instead of wrapping to a second row when the nav links don't fit (e.g. the Coach page with the
+   sidebar open, which narrows this column) — a hidden scrollbar keeps every link reachable without wrapping the header
+   taller or pushing the theme/notification/filter icons that follow it off the edge. min-width:0 lets this flex item
+   shrink below its content size so it's the one that gives up space, not .topbar-controls as a whole — the icons and
+   divider (flex-shrink:0) always keep their full width. Deliberately NOT applied to .topbar-controls itself: it anchors
+   the notification and profile dropdowns (position: absolute, not portaled), and giving a flex container overflow-x:auto
+   implicitly forces its overflow-y to auto too, which would clip those dropdowns. Same hide-the-scrollbar recipe as
+   .sidebar-brand-row. */
+.topbar-nav {
+  display: flex;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.topbar-nav::-webkit-scrollbar { display: none; }
 .nav-link {
   padding: 0.5rem 0.85rem;
   border-radius: var(--radius-sm);
@@ -226,6 +245,8 @@ button { font-family: inherit; cursor: pointer; }
   text-decoration: none;
   font-weight: 600;
   font-size: 0.9rem;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.12s ease, color 0.12s ease;
 }
 .nav-link:hover { background: var(--surface-2); color: var(--text); }
@@ -409,14 +430,23 @@ button { font-family: inherit; cursor: pointer; }
 
 /* Brand/search/collapse — the sidebar's own header, replacing the controls
    that used to live in TopBar (see TopBar.tsx). */
+/* At larger text sizes the brand title/subtitle can outgrow the fixed-width sidebar; scroll horizontally instead of
+   letting the search/collapse buttons get pushed past .sidebar's own overflow:hidden and clipped (both .brand and
+   .sidebar-brand-actions below are flex-shrink:0, so neither gives up space on its own). justify-content:space-between is
+   dropped for margin-left:auto on the actions group instead, since space-between content becomes unreachable once it
+   overflows. Scrollbar hidden across browsers while the row stays scrollable — see .topbar-nav for the matching recipe,
+   including why a plain mouse wheel needs onWheel help to actually reach it (Sidebar.tsx). */
 .sidebar-brand-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
   padding: 0.9rem 0.9rem 0.7rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.sidebar-brand-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+.sidebar-brand-row::-webkit-scrollbar { display: none; }
+.sidebar-brand-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; margin-left: auto; }
 
 .sidebar-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.9rem 0.6rem; }
 .new-chat-btn {
