@@ -63,6 +63,47 @@ function scopeWhere(scope) {
   return scope === null ? {} : { schoolId: { in: scope } };
 }
 
+const NOT_SPECIFIED = 'Not specified';
+const OTHERS = 'Others';
+const OTHERS_SHARE = 0.03;
+
+function parseContext(context) {
+  try {
+    return (context && JSON.parse(context)) || {};
+  } catch {
+    return {};
+  }
+}
+
+// Every row lands in exactly one bar. Named subjects come first, then "Others" (used when two or more subjects each
+// have under OTHERS_SHARE of all questions), then "Not specified".
+function subjectBreakdown(rows) {
+  // A Map because the subject is client-sent text, and a key like "constructor" would corrupt a plain object's counts.
+  const counts = new Map();
+  for (const row of rows) {
+    const { subject } = parseContext(row.context);
+    const label = typeof subject === 'string' && subject.trim() ? subject : NOT_SPECIFIED;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+
+  const notSpecified = counts.get(NOT_SPECIFIED) || 0;
+  let others = counts.get(OTHERS) || 0;
+  counts.delete(NOT_SPECIFIED);
+  counts.delete(OTHERS);
+
+  let named = [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+  const isSmall = (s) => s.count / rows.length < OTHERS_SHARE;
+  const small = named.filter(isSmall);
+  if (small.length >= 2) {
+    named = named.filter((s) => !isSmall(s));
+    others += small.reduce((sum, s) => sum + s.count, 0);
+  }
+
+  if (others) named.push({ label: OTHERS, count: others });
+  if (notSpecified) named.push({ label: NOT_SPECIFIED, count: notSpecified });
+  return named;
+}
+
 // GET /api/admin/analytics — aggregate usage for the caller's scope.
 router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler(async (req, res) => {
   const scope = await schoolScope(req.user);
@@ -70,8 +111,10 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
 
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-  const [totalQueries, totalTeachers, activeTeachers, helpful, notHelpful, recent] = await Promise.all([
-    prisma.query.count({ where }),
+  const [subjectRows, totalTeachers, activeTeachers, helpful, notHelpful, recent] = await Promise.all([
+    // Every question in scope, with no cap: these rows are both "Total questions" and the "By subject" chart, so the two
+    // always agree.
+    prisma.query.findMany({ where, select: { context: true } }),
     prisma.user.count({ where: { role: 'teacher', ...(scope ? { schoolId: { in: scope } } : {}) } }),
     // Active teachers = teachers who signed in or renewed a session in the last 30 days: the lastLogin the Manage page shows.
     prisma.user.count({ where: { role: 'teacher', lastLogin: { gte: since30 }, ...where } }),
@@ -85,20 +128,13 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
     }),
   ]);
 
-  const bySubject = {};
   const byIssueType = {};
   const byLanguage = {};
   const byDay = {};
   const questionCounts = {};
 
   for (const q of recent) {
-    let ctx = {};
-    try {
-      ctx = q.context ? JSON.parse(q.context) : {};
-    } catch {
-      ctx = {};
-    }
-    if (ctx.subject) bySubject[ctx.subject] = (bySubject[ctx.subject] || 0) + 1;
+    const ctx = parseContext(q.context);
     if (ctx.issueType) byIssueType[ctx.issueType] = (byIssueType[ctx.issueType] || 0) + 1;
     byLanguage[q.language] = (byLanguage[q.language] || 0) + 1;
 
@@ -119,13 +155,13 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
   res.json({
     scope: scope === null ? 'all' : scope.length,
     totals: {
-      queries: totalQueries,
+      queries: subjectRows.length,
       teachers: totalTeachers,
       activeTeachers,
       feedback: totalFeedback,
       helpfulRatio: totalFeedback ? Math.round((helpful / totalFeedback) * 100) : null,
     },
-    bySubject: toSortedArray(bySubject),
+    bySubject: subjectBreakdown(subjectRows),
     byIssueType: toSortedArray(byIssueType),
     byLanguage: toSortedArray(byLanguage),
     byDay: Object.entries(byDay)

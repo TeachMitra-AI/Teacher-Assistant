@@ -107,3 +107,114 @@ describe('GET /api/admin/analytics activeTeachers', () => {
     expect(await activeTeachers(adminBToken)).toBe(1);
   });
 });
+
+describe('GET /api/admin/analytics bySubject', () => {
+  let fx;
+  let adminAToken;
+
+  // `context` is stored as-is when it is a string or null, so malformed rows can be seeded.
+  const ask = (context, times = 1, user = fx.teacherA) =>
+    prisma.query.createMany({
+      data: Array.from({ length: times }, () => ({
+        userId: user.id,
+        schoolId: user.schoolId,
+        queryText: 'subject chart test query',
+        language: 'en',
+        context: context === null || typeof context === 'string' ? context : JSON.stringify(context),
+        responseText: 'Sample response',
+      })),
+    });
+
+  const analytics = async () => {
+    const res = await request(app).get('/api/admin/analytics').set('Authorization', `Bearer ${adminAToken}`);
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+
+  const sum = (bars) => bars.reduce((total, bar) => total + bar.count, 0);
+
+  beforeAll(async () => {
+    fx = await createFixtures(prisma, 'subj');
+    adminAToken = await loginAs(app, fx.schoolA, fx.schoolAdminA, PASSWORD);
+  });
+
+  // School A starts each test with no questions; School B keeps its fixture "Science" question.
+  beforeEach(async () => {
+    await prisma.query.deleteMany({ where: { schoolId: fx.schoolA.id } });
+  });
+
+  test('every question lands in a bar, and ones without a subject are "Not specified"', async () => {
+    await ask({ subject: 'Mathematics' }, 3);
+    await ask({ grade: 'Class 5' });
+    await ask({ subject: '   ' });
+    await ask({ subject: 7 });
+    await ask({ attachments: [{ name: 'page.pdf', kind: 'pdf' }] });
+    await ask('not json');
+    await ask('null');
+    await ask(null);
+
+    const { totals, bySubject } = await analytics();
+    expect(totals.queries).toBe(10);
+    expect(bySubject).toEqual([
+      { label: 'Mathematics', count: 3 },
+      { label: 'Not specified', count: 7 },
+    ]);
+  });
+
+  test('two or more subjects under 3% are grouped into "Others", before "Not specified"', async () => {
+    await ask({ subject: 'Mathematics' }, 90);
+    await ask({ subject: 'Science' }, 3); // exactly 3%: keeps its own bar
+    await ask({ subject: 'Hindi' }, 2);
+    await ask({ subject: 'constructor' });
+    await ask({}, 4);
+
+    const { totals, bySubject } = await analytics();
+    expect(bySubject).toEqual([
+      { label: 'Mathematics', count: 90 },
+      { label: 'Science', count: 3 },
+      { label: 'Others', count: 3 },
+      { label: 'Not specified', count: 4 },
+    ]);
+    expect(sum(bySubject)).toBe(totals.queries);
+  });
+
+  test('a single subject under 3% keeps its own bar', async () => {
+    await ask({ subject: 'Mathematics' }, 99);
+    await ask({ subject: 'Social Studies' });
+
+    expect((await analytics()).bySubject).toEqual([
+      { label: 'Mathematics', count: 99 },
+      { label: 'Social Studies', count: 1 },
+    ]);
+  });
+
+  test('client-sent "Others" and "Not specified" subjects merge into those bars', async () => {
+    await ask({ subject: 'Mathematics' }, 96);
+    await ask({ subject: 'Hindi' });
+    await ask({ subject: 'English' });
+    await ask({ subject: 'Others' });
+    await ask({ subject: 'Not specified' });
+    await ask({});
+
+    expect((await analytics()).bySubject).toEqual([
+      { label: 'Mathematics', count: 96 },
+      { label: 'Others', count: 3 },
+      { label: 'Not specified', count: 2 },
+    ]);
+  });
+
+  test('counts questions beyond the 5000 newest, within the caller\'s school only', async () => {
+    await ask({ subject: 'Mathematics' }, 5001);
+    await ask({ subject: 'Science' }, 5, fx.teacherB);
+
+    const { totals, bySubject } = await analytics();
+    expect(totals.queries).toBe(5001);
+    expect(bySubject).toEqual([{ label: 'Mathematics', count: 5001 }]);
+  });
+
+  test('a scope with no questions has no bars', async () => {
+    const { totals, bySubject } = await analytics();
+    expect(totals.queries).toBe(0);
+    expect(bySubject).toEqual([]);
+  });
+});

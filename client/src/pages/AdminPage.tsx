@@ -102,12 +102,12 @@ export default function AdminPage({ preferences }: { preferences: ReturnType<typ
                 <h2>By subject</h2>
                 {data.bySubject.length === 0 ? <p className="chart-empty">No data yet.</p> : (
                   <ResponsiveContainer width="100%" height={240}>
-                    <BarChart data={data.bySubject} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                    <BarChart data={data.bySubject} layout="vertical" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} angle={-15} textAnchor="end" height={50} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <YAxis type="category" dataKey="label" tick={{ fontSize: 11 }} interval={0} width={90} />
                       <Tooltip />
-                      <Bar dataKey="count" fill="#1E88E5" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="count" fill="#1E88E5" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
