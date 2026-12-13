@@ -114,6 +114,17 @@ describe('GeneratorPage — legacy fallback (STRUCTURED_QUESTIONS_ENABLED off)',
     expect(JSON.parse(call.structured!)).not.toHaveProperty('schemaVersion');
   });
 
+  test('the loading text names the format readably, not by its internal code', async () => {
+    const user = userEvent.setup();
+    mockedResources.generateAssessment.mockReturnValue(new Promise(() => {}));
+    renderPage();
+
+    await user.click(screen.getByRole('radio', { name: /exit ticket/i }));
+    await fillAndGenerate(user);
+
+    expect(screen.getByText('Generating your exit ticket…')).toBeInTheDocument();
+  });
+
   test('regenerating after editing the markdown asks for confirmation (legacy dirty-check unaffected)', async () => {
     const user = userEvent.setup();
     mockedResources.generateAssessment.mockResolvedValue({ content: '# Quiz\n\n1. Q?', requestId: 'r1' });
