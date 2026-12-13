@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import { useToast } from './Toast';
 import { useDrawerSwipeToClose } from '../hooks/useSidebarSwipe';
 import { formatTimestamp } from '../lib/historyTime';
+import { redirectVerticalWheelToHorizontalScroll } from '../lib/horizontalWheelScroll';
 
 interface SidebarProps {
   open: boolean;
@@ -51,9 +52,17 @@ export default function Sidebar({
   const [pendingDelete, setPendingDelete] = useState<HistoryItem | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const asideRef = useRef<HTMLElement>(null);
+  const brandRowRef = useRef<HTMLDivElement>(null);
 
   // Swipe right-to-left on the open drawer closes it, on top of tap/click/Escape (mobile only; useSidebarSwipe.ts).
   useDrawerSwipeToClose(asideRef, isMobile && open, onClose);
+
+  // .sidebar-brand-row scrolls horizontally at large text sizes (index.css); its scroll position is native DOM state that
+  // survives the row being hidden while collapsed, so reopening could otherwise leave it scrolled past the logo instead of
+  // showing the bar from its start.
+  useEffect(() => {
+    if (open) brandRowRef.current?.scrollTo({ left: 0 });
+  }, [open]);
 
   useEffect(() => {
     if (renamingId) renameInputRef.current?.select();
@@ -117,7 +126,7 @@ export default function Sidebar({
           <PanelLeft size={18} aria-hidden="true" />
         </button>
 
-        <div className="sidebar-brand-row">
+        <div className="sidebar-brand-row" ref={brandRowRef} onWheel={redirectVerticalWheelToHorizontalScroll}>
           <Link to="/" className="brand" aria-label="SarasTech — home">
             <img src="/logo.png" alt="" className="brand-logo" aria-hidden="true" />
             <span className="brand-text">
