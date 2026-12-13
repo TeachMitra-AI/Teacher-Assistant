@@ -3,12 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import { GraduationCap } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import ClassroomTabs, { type ClassroomTabKey } from '../components/classroom/ClassroomTabs';
-import ClassList from '../components/classroom/ClassList';
+import ClassList, { type SaveFailure } from '../components/classroom/ClassList';
 import StudentRoster from '../components/classroom/StudentRoster';
 import AttendancePanel from '../components/classroom/AttendancePanel';
 import FeeStatusBoard from '../components/classroom/FeeStatusBoard';
 import ReportsPanel from '../components/classroom/ReportsPanel';
-import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { ApiError } from '../api';
 import { listClasses, createClass, updateClass, archiveClass, type CreateClassInput, type UpdateClassInput } from '../lib/classroomApi';
@@ -30,8 +29,11 @@ function SelectClassPrompt() {
   );
 }
 
+function toSaveFailure(err: unknown, fallback: string): SaveFailure {
+  return err instanceof ApiError ? { status: err.status, message: err.message } : { status: 0, message: fallback };
+}
+
 export default function ClassroomPage({ preferences }: { preferences: ReturnType<typeof usePreferences> }) {
-  const { show } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tab: ClassroomTabKey = isTabKey(searchParams.get('tab')) ? (searchParams.get('tab') as ClassroomTabKey) : 'classes';
@@ -79,42 +81,36 @@ export default function ClassroomPage({ preferences }: { preferences: ReturnType
     });
   }
 
-  async function handleCreate(input: CreateClassInput): Promise<boolean> {
+  async function handleCreate(input: CreateClassInput): Promise<SaveFailure | null> {
     setCreating(true);
     try {
       const created = await createClass(input);
       setClasses((list) => [...list, created]);
-      show('Class created', 'success');
-      return true;
+      return null;
     } catch (err) {
-      show(err instanceof ApiError ? err.message : 'Could not create class', 'error');
-      return false;
+      return toSaveFailure(err, 'Could not create class');
     } finally {
       setCreating(false);
     }
   }
 
-  async function handleUpdate(id: string, input: UpdateClassInput): Promise<boolean> {
+  async function handleUpdate(id: string, input: UpdateClassInput): Promise<SaveFailure | null> {
     try {
       const updated = await updateClass(id, input);
       setClasses((list) => list.map((c) => (c.id === id ? updated : c)));
-      show('Class updated', 'success');
-      return true;
+      return null;
     } catch (err) {
-      show(err instanceof ApiError ? err.message : 'Could not update class', 'error');
-      return false;
+      return toSaveFailure(err, 'Could not update class');
     }
   }
 
-  async function handleArchiveToggle(cls: SchoolClass): Promise<boolean> {
+  async function handleArchiveToggle(cls: SchoolClass): Promise<SaveFailure | null> {
     try {
       const updated = await archiveClass(cls.id);
       setClasses((list) => list.map((c) => (c.id === updated.id ? updated : c)));
-      show('Class archived', 'success');
-      return true;
+      return null;
     } catch (err) {
-      show(err instanceof ApiError ? err.message : 'Could not archive class', 'error');
-      return false;
+      return toSaveFailure(err, 'Could not archive class');
     }
   }
 

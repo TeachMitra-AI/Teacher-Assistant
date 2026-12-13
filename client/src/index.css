@@ -3331,6 +3331,59 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 }
 .classroom-class-edit-actions { display: flex; gap: 0.25rem; }
 
+/* Monthly fee input with its limit hint and error. The class form top-aligns so the hint doesn't push the other fields down. */
+.school-form:has(.classroom-fee-field) { align-items: start; }
+.classroom-fee-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.classroom-fee-field input[aria-invalid='true'] { border-color: #dc2626; }
+[data-theme='dark'] .classroom-fee-field input[aria-invalid='true'] { border-color: #f87171; }
+.classroom-fee-hint { color: var(--text-muted); font-size: 0.75rem; }
+.classroom-class-edit .classroom-fee-field { flex: 1 1 100%; }
+.classroom-class-edit .classroom-fee-field input { flex: none; }
+
+/* Class create/save errors, shown inside the form. */
+.classroom-name-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
+.classroom-name-field input[aria-invalid='true'] { border-color: #dc2626; }
+[data-theme='dark'] .classroom-name-field input[aria-invalid='true'] { border-color: #f87171; }
+.classroom-class-edit .classroom-name-field { flex: 1 1 100px; }
+.classroom-class-edit .classroom-name-field.has-error { flex-basis: 100%; }
+.classroom-class-edit .classroom-name-field input { flex: none; }
+.classroom-form-error { grid-column: 1 / -1; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.classroom-error { display: flex; align-items: flex-start; gap: 0.3rem; line-height: 1.35; animation: classroom-fade-in 0.18s ease; }
+.classroom-error svg { flex: none; margin-top: 1px; }
+
+/* Success confirmations take no room of their own, so nothing moves when one appears. */
+.classroom-submit { position: relative; display: flex; flex-direction: column; margin-bottom: 0.4rem; }
+.classroom-created-slot { position: absolute; top: calc(100% + 0.15rem); left: 0; }
+.classroom-class-item { position: relative; }
+.classroom-notice-row { display: grid; grid-template-columns: minmax(0, 1fr); align-self: stretch; justify-items: start; }
+.classroom-notice-row > * { grid-area: 1 / 1; }
+.classroom-notice-row:has(.classroom-card-notice) > :not(.classroom-card-notice) { visibility: hidden; }
+.classroom-card-notice { display: flex; align-self: start; }
+.classroom-class-item.archived:has(.classroom-card-notice), .classroom-class-item.archived:has(.classroom-card-error) { opacity: 1; }
+.classroom-class-item:has(.classroom-card-error) { flex-wrap: wrap; }
+.classroom-card-error { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; padding: 0 0.75rem 0.55rem; }
+.confirm-error { display: flex; align-items: flex-start; gap: 0.35rem; margin: -0.5rem 0 1rem; line-height: 1.4; }
+.confirm-error svg { flex: none; margin-top: 2px; }
+/* An archived card holds its confirmation, then folds away instead of vanishing. */
+.classroom-class-item.leaving { overflow: hidden; animation: classroom-leave 3s ease forwards; }
+@keyframes classroom-leave {
+  0%, 88% { max-height: 14rem; opacity: 1; margin-top: 0; border-width: 1px; }
+  100% { max-height: 0; opacity: 0; margin-top: -0.5rem; border-width: 0; }
+}
+.classroom-success {
+  display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
+  padding: 0 0.45rem; border: 1px solid #bbf7d0; border-radius: 999px;
+  background: #f0fdf4; color: #15803d; font-size: 0.68rem; font-weight: 600; line-height: 1.3;
+  animation: classroom-success 3s ease forwards;
+}
+.classroom-created-slot .classroom-success { font-size: 0.75rem; padding: 0.05rem 0.55rem; }
+[data-theme='dark'] .classroom-success { color: #6ee7a8; border-color: #14532d; background: rgba(20, 83, 45, 0.35); }
+@keyframes classroom-fade-in { from { opacity: 0; transform: translateY(-2px); } }
+@keyframes classroom-success { 0% { opacity: 0; transform: translateY(-2px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .classroom-error, .classroom-success, .classroom-class-item.leaving { animation: none; }
+}
+
 .classroom-badge-archived {
   display: inline-block;
   font-size: 0.7rem;

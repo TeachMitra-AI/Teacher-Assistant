@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { CircleAlert } from 'lucide-react';
 
 // A modal "are you sure?" step for hard-to-undo actions. window.confirm can't show a title plus explanation, can't mark the
 // confirm button destructive, and browsers let users suppress it, which disqualifies it for something like granting Super Admin.
@@ -19,6 +20,8 @@ export interface ConfirmDialogProps {
   tone?: 'danger' | 'default';
   /** Disables both buttons while the confirmed action is in flight. */
   busy?: boolean;
+  /** Why the last confirm failed; shown in the dialog, which stays open for a retry. */
+  error?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -31,6 +34,7 @@ export default function ConfirmDialog({
   cancelLabel = 'Cancel',
   tone = 'default',
   busy = false,
+  error,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -97,6 +101,12 @@ export default function ConfirmDialog({
       >
         <h2 className="confirm-title" id="confirm-dialog-title">{title}</h2>
         <p className="confirm-body" id="confirm-dialog-body">{body}</p>
+        {error && (
+          <p className="auth-field-error confirm-error" role="alert">
+            <CircleAlert size={14} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
         <div className="confirm-actions">
           <button type="button" className="btn-text" ref={cancelRef} onClick={onCancel} disabled={busy}>
             {cancelLabel}
