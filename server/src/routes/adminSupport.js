@@ -99,9 +99,11 @@ router.get('/tickets', authRequired, requireRole('super_admin'), asyncHandler(as
   if (q) {
     // A scan, not an index seek (see GET /schools in routes/admin.js); fine for super_admin-only with a capped page.
     // The `endsWith` arm lets a teacher paste the short reference from the Help & Support success screen.
+    // Refs are shown as "#abc12345" but ids carry no "#". A lone "#" leaves nothing, and an empty endsWith matches every id.
+    const ref = q.replace(/^#/, '');
     where.OR = [
       { description: { contains: q } },
-      { id: { endsWith: q } },
+      ...(ref ? [{ id: { endsWith: ref } }] : []),
       { user: { name: { contains: q } } },
       { user: { email: { contains: q } } },
     ];

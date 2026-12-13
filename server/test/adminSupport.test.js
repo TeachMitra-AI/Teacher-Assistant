@@ -136,6 +136,38 @@ describe('Admin Support Inbox', () => {
       expect(ids).toEqual([bugTicket.id]);
     });
 
+    test.each([
+      ['with a leading "#"', (ref) => `#${ref}`],
+      ['with a leading "#" and surrounding spaces', (ref) => `  #${ref} `],
+      ['with a leading "#" in upper case', (ref) => `#${ref.toUpperCase()}`],
+    ])('searches by the short reference %s', async (_label, toQuery) => {
+      const q = encodeURIComponent(toQuery(bugTicket.id.slice(-8)));
+      const res = await asSuper(request(app).get(`/api/admin/support/tickets?q=${q}&limit=100`));
+      const ids = res.body.tickets.map((t) => t.id);
+      expect(ids).toEqual([bugTicket.id]);
+    });
+
+    test('a lone "#" does not match every ticket by reference', async () => {
+      const res = await asSuper(request(app).get('/api/admin/support/tickets?q=%23&limit=100'));
+      expect(res.status).toBe(200);
+      const ids = res.body.tickets.map((t) => t.id);
+      expect(ids).not.toContain(bugTicket.id);
+      expect(ids).not.toContain(feedbackTicket.id);
+    });
+
+    test('still searches text fields with the "#" as typed', async () => {
+      const ticket = await prisma.supportTicket.create({
+        data: { type: 'bug', description: 'asup marker: see #4217 in the gradebook' },
+      });
+      const search = async (q) => {
+        const res = await asSuper(request(app).get(`/api/admin/support/tickets?q=${encodeURIComponent(q)}&limit=100`));
+        return res.body.tickets.map((t) => t.id);
+      };
+
+      expect(await search('#4217')).toContain(ticket.id);
+      expect(await search('#Bengali')).not.toContain(feedbackTicket.id);
+    });
+
     test('searches by reporter name', async () => {
       const res = await asSuper(request(app).get(`/api/admin/support/tickets?q=${encodeURIComponent(fx.teacherB.name)}&limit=100`));
       const ids = res.body.tickets.map((t) => t.id);
