@@ -103,6 +103,16 @@ export async function createSchool(input: CreateSchoolInput): Promise<AdminSchoo
   return data.school;
 }
 
+// Takes the whole form: an omitted district or state is cleared.
+export async function updateSchool(id: string, input: CreateSchoolInput): Promise<void> {
+  await api(`/admin/schools/${id}`, { method: 'PATCH', body: input });
+}
+
+// Refused by the server while the school has users or other records.
+export async function deleteSchool(id: string): Promise<void> {
+  await api(`/admin/schools/${id}`, { method: 'DELETE' });
+}
+
 export async function decidePendingUser(id: string, action: 'approve' | 'reject'): Promise<void> {
   await api(`/admin/users/${id}/${action}`, { method: 'PATCH' });
 }
