@@ -1,5 +1,5 @@
 // Shared state for a server-paginated, searchable, filterable admin table. Extracted because the Manage page has three;
-// each needs a debounced search, a page that resets when the query changes, protection from out-of-date responses, a
+// each needs a debounced search, a page that follows the query, protection from out-of-date responses, a
 // total for the "showing X–Y of N" label, and a refetch after a mutation.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api';
@@ -42,7 +42,8 @@ export interface PagedList<T> {
 /**
  * @param fetcher  Called with the current page/search. Must be memoized by the caller (useCallback); it's a dependency of the fetch.
  * @param filterKey Serialized filter state (e.g. `${role}|${status}`). Any change resets to page 1, since page 7 of the
- *                 previous result set means nothing in the new one.
+ *                 previous result set means nothing in the new one. A new or edited search also starts at page 1, but
+ *                 clearing it returns to the page the search started from.
  */
 export function usePagedList<T>(
   fetcher: (args: { page: number; limit: number; q: string }) => Promise<Paged<T>>,
@@ -62,10 +63,30 @@ export function usePagedList<T>(
     return () => clearTimeout(t);
   }, [search]);
 
-  // Narrowing the list invalidates the page number: page 4 of a two-row search looks like "no results".
+  const previousQuery = useRef({ search: '', filterKey });
+  const pageBeforeSearch = useRef(1);
+  // Set when a cleared search puts a page back, so that page's response can be checked against the list's current length.
+  const restoredPage = useRef<number | null>(null);
+
+  // Narrowing the list invalidates the page number: page 4 of a two-row search looks like "no results". Clearing the
+  // search goes back to the page it started from, unless a filter changed in between.
   useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, filterKey]);
+    const previous = previousQuery.current;
+    // Also covers mount and re-runs caused by `page` alone.
+    if (previous.search === debouncedSearch && previous.filterKey === filterKey) return;
+    previousQuery.current = { search: debouncedSearch, filterKey };
+
+    if (previous.filterKey !== filterKey) {
+      pageBeforeSearch.current = 1;
+      setPage(1);
+    } else if (debouncedSearch === '') {
+      restoredPage.current = pageBeforeSearch.current;
+      setPage(pageBeforeSearch.current);
+    } else {
+      if (previous.search === '') pageBeforeSearch.current = page;
+      setPage(1);
+    }
+  }, [debouncedSearch, filterKey, page]);
 
   // Monotonic request id: responses can arrive out of order, so only the newest request may write state.
   const requestId = useRef(0);
@@ -78,6 +99,15 @@ export function usePagedList<T>(
     try {
       const result = await fetcher({ page, limit, q: debouncedSearch });
       if (requestId.current !== id) return;
+      if (debouncedSearch === '' && restoredPage.current === page) {
+        restoredPage.current = null;
+        const lastPage = Math.max(1, Math.ceil(result.total / limit));
+        // Rows can leave the list during a search, taking the remembered page with them.
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
+      }
       setItems(result.items);
       setTotal(result.total);
     } catch (err) {
