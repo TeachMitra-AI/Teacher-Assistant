@@ -760,7 +760,7 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
         {generating && content === null && (
           <div className="response-loading">
             <div className="spinner" />
-            <p>{sourceFiles.length > 0 ? 'Reading your pages… this can take up to a minute.' : `Generating your ${format}…`}</p>
+            <p>{sourceFiles.length > 0 ? 'Reading your pages… this can take up to a minute.' : `Generating your ${FORMAT_LABELS[format].toLowerCase()}…`}</p>
           </div>
         )}
 
