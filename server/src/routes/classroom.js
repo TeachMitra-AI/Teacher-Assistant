@@ -137,12 +137,20 @@ function feeToDto(f) {
 
 // My Classes
 
+// Range checks come before .int(): a huge value also fails .int() as an unsafe integer, and only the first issue's
+// message reaches the teacher.
+const classFeeSchema = z
+  .number()
+  .min(0, "Monthly fee can't be negative")
+  .max(MAX_FEE_AMOUNT, 'Monthly fee can be at most ₹10,00,000')
+  .int('Monthly fee must be a whole number of rupees');
+
 const createClassSchema = z
   .object({
     name: z.string().trim().min(1).max(MAX_NAME),
     grade: z.string().trim().max(MAX_META).optional(),
     section: z.string().trim().max(MAX_META).optional(),
-    feeAmount: z.number().int().min(0).max(MAX_FEE_AMOUNT).optional(),
+    feeAmount: classFeeSchema.optional(),
   })
   .strict();
 
@@ -152,7 +160,7 @@ const updateClassSchema = z
     grade: z.string().trim().max(MAX_META).optional(),
     section: z.string().trim().max(MAX_META).optional(),
     // null clears a previously-set fee amount; the client can't send "" for a number input.
-    feeAmount: z.number().int().min(0).max(MAX_FEE_AMOUNT).nullable().optional(),
+    feeAmount: classFeeSchema.nullable().optional(),
     archived: z.boolean().optional(),
   })
   .strict()

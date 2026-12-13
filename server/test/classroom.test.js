@@ -180,6 +180,48 @@ describe('Classroom Management — classes & students', () => {
     });
   });
 
+  describe('monthly fee limits', () => {
+    const rejected = [
+      [1000001, 'Monthly fee can be at most ₹10,00,000'],
+      [1e24, 'Monthly fee can be at most ₹10,00,000'],
+      [-1, "Monthly fee can't be negative"],
+      [500.5, 'Monthly fee must be a whole number of rupees'],
+    ];
+
+    test.each(rejected)('POST rejects a fee of %s with a plain message and creates nothing', async (feeAmount, message) => {
+      const before = await prisma.schoolClass.count();
+      const res = await as(teacherAToken)(
+        request(app).post('/api/classroom/classes').send({ name: 'Fee Limit', feeAmount })
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(message);
+      expect(await prisma.schoolClass.count()).toBe(before);
+    });
+
+    test.each(rejected)('PATCH rejects a fee of %s and keeps the saved fee', async (feeAmount, message) => {
+      const created = await as(teacherAToken)(
+        request(app).post('/api/classroom/classes').send({ name: `Fee Patch ${feeAmount}`, feeAmount: 500 })
+      );
+      const id = created.body.class.id;
+      const res = await as(teacherAToken)(request(app).patch(`/api/classroom/classes/${id}`).send({ feeAmount }));
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(message);
+      expect((await prisma.schoolClass.findUnique({ where: { id } })).feeAmount).toBe(500);
+    });
+
+    test('accepts the boundary values 0 and 1000000', async () => {
+      const created = await as(teacherAToken)(
+        request(app).post('/api/classroom/classes').send({ name: 'Fee Boundary', feeAmount: 1000000 })
+      );
+      expect(created.status).toBe(201);
+      const res = await as(teacherAToken)(
+        request(app).patch(`/api/classroom/classes/${created.body.class.id}`).send({ feeAmount: 0 })
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.class.feeAmount).toBe(0);
+    });
+  });
+
   // Issue #5: a duplicate is the same name + grade + section among the caller's own active classes.
   describe('duplicate classes', () => {
     function createClass(token, body) {
