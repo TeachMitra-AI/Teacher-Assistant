@@ -3128,6 +3128,11 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   padding: 0.6rem 0.7rem;
 }
 .school-form input:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
+/* Manage → Schools: the code's error sits under its field. Top-aligned, so showing it doesn't move the other fields. */
+.school-form:has(.school-code-field) { align-items: start; }
+.school-code-field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.school-code-field input[aria-invalid='true'] { border-color: #dc2626; }
+[data-theme='dark'] .school-code-field input[aria-invalid='true'] { border-color: #f87171; }
 
 .table-wrap { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }

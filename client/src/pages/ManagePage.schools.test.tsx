@@ -160,4 +160,60 @@ describe('ManagePage schools — edit and delete', () => {
       expect(admin.listAdminSchools).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
     );
   });
+
+  test.each(['QA TEST!!', 'DEMO?__-', '<img src=x>', '-ABC', 'ABC_', 'AB', 'A'.repeat(21)])(
+    'adding with the code %s shows an error under the field and sends nothing',
+    async (bad) => {
+      renderPage();
+      await screen.findByText('Test School');
+      await userEvent.type(nameInput(), 'New School');
+      await userEvent.type(codeInput(), bad);
+      await userEvent.click(screen.getByRole('button', { name: 'Add school' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('School code must be 3 to 20 characters');
+      expect(codeInput()).toHaveAttribute('aria-invalid', 'true');
+      expect(codeInput()).toHaveAccessibleDescription(/School code must be/);
+      expect(admin.createSchool).not.toHaveBeenCalled();
+    }
+  );
+
+  test('the error clears on typing, and a lower-case valid code is added upper-cased', async () => {
+    vi.mocked(admin.createSchool).mockResolvedValue(SCHOOLS[0]);
+    renderPage();
+    await screen.findByText('Test School');
+    await userEvent.type(nameInput(), 'New School');
+    await userEvent.click(screen.getByRole('button', { name: 'Add school' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await userEvent.type(codeInput(), 'lt_ok-01');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add school' }));
+
+    expect(admin.createSchool).toHaveBeenCalledWith(expect.objectContaining({ code: 'LT_OK-01' }));
+  });
+
+  test('an edit checks a changed code, and cancel drops the error', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Test School' }));
+    await userEvent.clear(codeInput());
+    await userEvent.type(codeInput(), 'BAD CODE!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(admin.updateSchool).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('a school with an older code can be edited without changing it', async () => {
+    vi.mocked(admin.listAdminSchools).mockResolvedValue(page([{ ...SCHOOLS[0], code: 'OLD CODE!!' }]));
+    vi.mocked(admin.updateSchool).mockResolvedValue();
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Test School' }));
+    await userEvent.type(nameInput(), ' Renamed');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(admin.updateSchool).toHaveBeenCalledWith('s1', expect.objectContaining({ code: 'OLD CODE!!' }));
+  });
 });

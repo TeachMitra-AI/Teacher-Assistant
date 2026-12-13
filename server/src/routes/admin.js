@@ -186,9 +186,15 @@ router.get('/schools', authRequired, requireRole('super_admin'), asyncHandler(as
   });
 }));
 
+// The format of a new or changed school code, checked after upper-casing (client/src/lib/schoolCode.ts mirrors it).
+// The schema keeps the looser 3–40 bound so a school whose older code breaks the format can still be edited.
+const SCHOOL_CODE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{1,18}[A-Z0-9]$/;
+const SCHOOL_CODE_ERROR =
+  'School code must be 3 to 20 characters: letters, numbers, hyphens or underscores, starting and ending with a letter or number.';
+
 const schoolSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  code: z.string().trim().min(3).max(40),
+  code: z.string().trim().min(3, { error: SCHOOL_CODE_ERROR }).max(40, { error: SCHOOL_CODE_ERROR }),
   district: z.string().trim().max(80).optional(),
   state: z.string().trim().max(80).optional(),
 });
@@ -201,6 +207,7 @@ router.post('/schools', authRequired, requireRole('super_admin'), asyncHandler(a
   }
   const data = parsed.data;
   const code = data.code.toUpperCase();
+  if (!SCHOOL_CODE_PATTERN.test(code)) return res.status(400).json({ error: SCHOOL_CODE_ERROR });
 
   const existing = await prisma.school.findUnique({ where: { code } });
   if (existing) return res.status(409).json({ error: 'A school with this code already exists.' });
@@ -229,6 +236,7 @@ router.patch('/schools/:id', authRequired, requireRole('super_admin'), asyncHand
     if (current.code === DEFAULT_REGISTRATION_SCHOOL_CODE) {
       return res.status(409).json({ error: 'The code of the default sign-up school cannot be changed.' });
     }
+    if (!SCHOOL_CODE_PATTERN.test(code)) return res.status(400).json({ error: SCHOOL_CODE_ERROR });
     const taken = await prisma.school.findUnique({ where: { code } });
     if (taken) return res.status(409).json({ error: 'A school with this code already exists.' });
   }

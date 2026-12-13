@@ -114,6 +114,55 @@ describe('Admin schools: edit and delete', () => {
     });
   });
 
+  describe('school code format', () => {
+    const create = (code) =>
+      asSuper(request(app).post('/api/admin/schools')).send({ name: 'Format School', code });
+
+    const INVALID = [
+      'QA TEST!!', 'DEMO?__-', '<img src=x onerror=alert(1)>', '-ABC', 'ABC_', 'AB', 'A'.repeat(21), 'A'.repeat(41),
+    ];
+    const MESSAGE = /^School code must be 3 to 20 characters/;
+
+    test.each(INVALID)('a new school cannot take the code %s', async (code) => {
+      const before = await prisma.school.count();
+      const res = await create(code);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(MESSAGE);
+      expect(await prisma.school.count()).toBe(before);
+    });
+
+    test.each(INVALID)('a school cannot be re-coded to %s', async (code) => {
+      const school = await makeSchool();
+      const res = await patch(school.id, { name: school.name, code });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(MESSAGE);
+      expect((await find(school.id)).code).toBe(school.code);
+    });
+
+    test.each([' fmt_ok-01 ', 'F1x', `F2${'X'.repeat(18)}`])('accepts %s, trimmed and upper-cased', async (code) => {
+      const res = await create(code);
+      expect(res.status).toBe(201);
+      expect(res.body.school.code).toBe(code.trim().toUpperCase());
+    });
+
+    test.each(['OLD CODE!!', 'OLD-CODE-LONGER-THAN-TWENTY'])(
+      'a school keeps its older code %s until the code is changed',
+      async (code) => {
+        const school = await makeSchool({ code });
+
+        const renamed = await patch(school.id, { name: 'Renamed', code });
+        expect(renamed.status).toBe(200);
+        expect((await find(school.id)).code).toBe(code);
+
+        const stillInvalid = await patch(school.id, { name: 'Renamed', code: 'STILL BAD!' });
+        expect(stillInvalid.status).toBe(400);
+
+        const fixed = await patch(school.id, { name: 'Renamed', code: `FIXED-${seq}` });
+        expect(fixed.status).toBe(200);
+      },
+    );
+  });
+
   describe('DELETE /api/admin/schools/:id', () => {
     test('removes an empty school and records who removed it', async () => {
       const school = await makeSchool();

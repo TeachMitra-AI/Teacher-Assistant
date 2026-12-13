@@ -22,6 +22,7 @@ import {
   type LastLoginFilter,
 } from '../lib/admin';
 import { roleChangeConfirmation } from '../lib/roleChange';
+import { SCHOOL_CODE_ERROR, SCHOOL_CODE_PATTERN } from '../lib/schoolCode';
 import { ROLE_LABELS } from '../config';
 import type { AdminSchool, AdminUser, Role, UserStatus } from '../types';
 
@@ -86,15 +87,18 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
   const [state, setState] = useState('');
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<AdminSchool | null>(null);
+  const [codeError, setCodeError] = useState('');
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   function resetSchoolForm() {
     setEditing(null);
+    setCodeError('');
     setName(''); setCode(''); setDistrict(''); setState('');
   }
 
   function startEdit(school: AdminSchool) {
     setEditing(school);
+    setCodeError('');
     setName(school.name);
     setCode(school.code);
     setDistrict(school.district ?? '');
@@ -105,14 +109,16 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
 
   async function saveSchool(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim() || code.trim().length < 3) {
-      show('Enter a name and a code of at least 3 characters', 'error');
-      return;
-    }
+    const normalizedCode = code.trim().toUpperCase();
+    // An unchanged code is not checked: a school may keep an older code that breaks the format.
+    const invalidCode = normalizedCode !== editing?.code && !SCHOOL_CODE_PATTERN.test(normalizedCode);
+    setCodeError(invalidCode ? SCHOOL_CODE_ERROR : '');
+    if (!name.trim()) show('Enter a name and a code of at least 3 characters', 'error');
+    if (!name.trim() || invalidCode) return;
     setSaving(true);
     const input = {
       name: name.trim(),
-      code: code.trim().toUpperCase(),
+      code: normalizedCode,
       district: district.trim() || undefined,
       state: state.trim() || undefined,
     };
@@ -274,7 +280,18 @@ export default function ManagePage({ preferences }: { preferences: ReturnType<ty
             )}
             <form className="school-form" onSubmit={saveSchool}>
               <input ref={nameInputRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="School name" />
-              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code (e.g. RAMPUR03)" autoCapitalize="characters" readOnly={editing?.isDefault} />
+              <div className="school-code-field">
+                <input
+                  value={code}
+                  onChange={(e) => { setCode(e.target.value); setCodeError(''); }}
+                  placeholder="Code (e.g. RAMPUR03)"
+                  autoCapitalize="characters"
+                  readOnly={editing?.isDefault}
+                  aria-invalid={!!codeError}
+                  aria-describedby={codeError ? 'school-code-error' : undefined}
+                />
+                {codeError && <span className="auth-field-error" id="school-code-error" role="alert">{codeError}</span>}
+              </div>
               <input value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="District (optional)" />
               <input value={state} onChange={(e) => setState(e.target.value)} placeholder="State (optional)" />
               <button type="submit" className="btn-primary" disabled={saving}>
