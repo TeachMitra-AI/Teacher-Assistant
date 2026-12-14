@@ -5,7 +5,7 @@ import { useToast } from '../Toast';
 import { ApiError } from '../../api';
 import { getFeeStatus, downloadFeesReport } from '../../lib/classroomApi';
 import { addMonths, currentMonthString, formatMonthLabel } from '../../lib/classroomDate';
-import { feeBadgeText, isOverpaid } from '../../lib/feeBadge';
+import { feeBadgeText, hasOverflow } from '../../lib/feeBadge';
 import type { ClassFeeStatus, FeeStatus, StudentFeeStatus } from '../../types';
 
 type TileFilter = 'all' | FeeStatus | 'overpaid';
@@ -71,7 +71,7 @@ export default function ReportsPanel({ classId, className }: { classId: string; 
   }
 
   const owing = board ? board.perStudent.filter((s) => s.status !== 'paid').sort(byRollNumber) : [];
-  const overpaidCount = board ? board.perStudent.filter(isOverpaid).length : 0;
+  const overpaidCount = board ? board.perStudent.filter(hasOverflow).length : 0;
 
   const modalStudents =
     selectedFilter === null
@@ -79,7 +79,7 @@ export default function ReportsPanel({ classId, className }: { classId: string; 
       : selectedFilter === 'all'
         ? [...(board?.perStudent ?? [])].sort(byRollNumber)
         : selectedFilter === 'overpaid'
-          ? (board?.perStudent ?? []).filter(isOverpaid).sort(byRollNumber)
+          ? (board?.perStudent ?? []).filter(hasOverflow).sort(byRollNumber)
           : (board?.perStudent ?? []).filter((s) => s.status === selectedFilter).sort(byRollNumber);
 
   const modalTitle =

@@ -38,9 +38,9 @@ const BOARD: ClassFeeStatus = {
   totalExpected: 1500,
   totalPending: 900,
   perStudent: [
-    { studentId: 's1', name: 'Asha', rollNumber: '1', status: 'paid', amount: 500, expectedAmount: 500 },
-    { studentId: 's2', name: 'Ben', rollNumber: '2', status: 'partial', amount: 100, expectedAmount: 500 },
-    { studentId: 's3', name: 'Chetan', rollNumber: '10', status: 'pending', amount: 0, expectedAmount: 500 },
+    { studentId: 's1', name: 'Asha', rollNumber: '1', status: 'paid', amount: 500, expectedAmount: 500, appliedAmount: 500, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
+    { studentId: 's2', name: 'Ben', rollNumber: '2', status: 'partial', amount: 100, expectedAmount: 500, appliedAmount: 100, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
+    { studentId: 's3', name: 'Chetan', rollNumber: '10', status: 'pending', amount: 0, expectedAmount: 500, appliedAmount: 0, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
   ],
 };
 

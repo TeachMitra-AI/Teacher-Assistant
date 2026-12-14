@@ -140,6 +140,12 @@ describe('Classroom Management — CSV export', () => {
       expect(res.status).toBe(400);
     });
 
+    // A month outside 01-12 matches the plain "YYYY-MM" shape but isn't a real calendar period (issue #44 follow-up).
+    test('rejects a period with an out-of-range month', async () => {
+      const res = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${classId}/fees/export?period=2026-13`));
+      expect(res.status).toBe(400);
+    });
+
     // The fee export is an Excel file, not CSV, so the Status cell can carry the same green/yellow/red colouring as the
     // on-screen tabs (docs/fee-tracking-amounts-plan.md).
     async function loadExportWorkbook() {
@@ -213,9 +219,10 @@ describe('Classroom Management — CSV export', () => {
       expect(names).toEqual(['Divya', 'Chirag', 'Aarav', 'Bina', 'TOTAL']);
     });
 
-    // An overpaid student is a subset of 'paid' (amount > expectedAmount). The export marks them distinctly (label, colour,
-    // Extra Paid amount), and the TOTAL row's "still owed" is the sum of each student's own shortfall, never netted against
-    // another's overpayment (docs/report-feature-fix.md, same fix as the Reports tab).
+    // Since issue #44, a payment above the fee carries forward to later months instead of showing "Overpaid" on the
+    // spot — so the export only marks a student "Overpaid" once their excess can't be carried forward within the
+    // 12-month cap (classroomFees.js's computeFeePeriod). The TOTAL row's "still owed" stays the sum of each
+    // student's own shortfall, never netted against another's overpayment (docs/report-feature-fix.md).
     test('marks an overpaid student distinctly and never lets their overpayment hide another student\'s pending amount', async () => {
       const feeClassRes = await as(teacherAToken)(
         request(app).post('/api/classroom/classes').send({ name: 'Overpay Test Class', feeAmount: 1000 })
@@ -223,7 +230,8 @@ describe('Classroom Management — CSV export', () => {
       const feeClassId = feeClassRes.body.class.id;
       const overpaidStudent = await addStudent(teacherAToken, feeClassId, 'Aarav', '1');
       const pendingStudent = await addStudent(teacherAToken, feeClassId, 'Zara', '2');
-      await as(teacherAToken)(request(app).patch(`/api/classroom/students/${overpaidStudent}/fees/2026-09`).send({ amount: 2000 }));
+      // 15,000 against a 1,000 fee: rawExcess 14,000 is beyond the 12-month cap (12,000), so 2,000 stays flagged.
+      await as(teacherAToken)(request(app).patch(`/api/classroom/students/${overpaidStudent}/fees/2026-09`).send({ amount: 15000 }));
       // Zara left as default pending — no explicit PATCH, same convention as Irfan above.
 
       const res = await as(teacherAToken)(
@@ -237,17 +245,17 @@ describe('Classroom Management — CSV export', () => {
       sheet.eachRow((row, rowNumber) => { if (rowNumber > 1) rows.push({ values: row.values.slice(1), row }); });
       const aaravRow = rows.find((r) => String(r.values[1]) === '1');
       expect(aaravRow.values[2]).toBe('Overpaid');
-      expect(aaravRow.values[3]).toBe(2000); // amount paid
+      expect(aaravRow.values[3]).toBe(15000); // amount paid (the raw amount entered)
       expect(aaravRow.values[4]).toBe(1000); // amount expected
-      expect(aaravRow.values[5]).toBe(1000); // extra paid
+      expect(aaravRow.values[5]).toBe(2000); // extra paid = the part that couldn't carry forward within the 12-month cap
       expect(aaravRow.row.getCell(3).fill.fgColor.argb).toBe('FFEFF6FF'); // overpaid = blue
 
       const totalRow = rows.find((r) => r.values[0] === 'TOTAL');
-      // Aarav's ₹1000 overpayment must NOT cancel out Zara's ₹1000 still owed
+      // Aarav's overflow must NOT cancel out Zara's ₹1000 still owed
       // — the old (totalExpected - totalCollected) math would have shown ₹0.
       expect(totalRow.values[2]).toContain('Overpaid: 1');
       expect(totalRow.values[2]).toContain('₹1000 still owed');
-      expect(totalRow.values[5]).toBe(1000); // sum of everyone's Extra Paid
+      expect(totalRow.values[5]).toBe(2000); // sum of everyone's Extra Paid
     });
   });
 });

@@ -66,6 +66,13 @@ describe('Classroom Management — fees', () => {
       expect(res.status).toBe(400);
     });
 
+    // A month outside 01-12 matches the plain "YYYY-MM" shape but isn't a real calendar period — classroomFees.js's
+    // computeFeePeriod walk can't resolve it chronologically (issue #44 follow-up).
+    test('rejects a period with an out-of-range month', async () => {
+      const res = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${classId}/fees?period=2026-13`));
+      expect(res.status).toBe(400);
+    });
+
     test('404s for a class owned by someone else', async () => {
       const res = await as(teacherBToken)(request(app).get(`/api/classroom/classes/${classId}/fees?period=2026-05`));
       expect(res.status).toBe(404);
@@ -120,6 +127,14 @@ describe('Classroom Management — fees', () => {
     test('rejects a malformed period', async () => {
       const res = await as(teacherAToken)(
         request(app).patch(`/api/classroom/students/${s1}/fees/aug-2026`).send({ amount: 100 })
+      );
+      expect(res.status).toBe(400);
+    });
+
+    // See the GET test of the same name — a month outside 01-12 matches the shape but isn't a real period.
+    test('rejects a period with an out-of-range month', async () => {
+      const res = await as(teacherAToken)(
+        request(app).patch(`/api/classroom/students/${s1}/fees/2026-13`).send({ amount: 100 })
       );
       expect(res.status).toBe(400);
     });
@@ -181,6 +196,86 @@ describe('Classroom Management — fees', () => {
       const row = res.body.perStudent.find((s) => s.studentId === student);
       expect(row.expectedAmount).toBe(800);
       expect(row.status).toBe('pending');
+    });
+  });
+
+  describe('carrying an overpayment forward (issue #44)', () => {
+    let carryClassId;
+    let carryStudent;
+
+    beforeAll(async () => {
+      const cls = await as(teacherAToken)(
+        request(app).post('/api/classroom/classes').send({ name: 'Carry Forward Class', feeAmount: 10000 })
+      );
+      carryClassId = cls.body.class.id;
+      const st = await as(teacherAToken)(request(app).post(`/api/classroom/classes/${carryClassId}/students`).send({ name: 'Priya' }));
+      carryStudent = st.body.student.id;
+    });
+
+    test('paying 20,000 against a 10,000 fee shows "Paid" (not Overpaid) that month, then an advance month, then pending', async () => {
+      const dec = await as(teacherAToken)(
+        request(app).patch(`/api/classroom/students/${carryStudent}/fees/2030-01`).send({ amount: 20000 })
+      );
+      expect(dec.body.fee.status).toBe('paid');
+      expect(dec.body.fee.amount).toBe(20000);
+      expect(dec.body.fee.appliedAmount).toBe(10000);
+      expect(dec.body.fee.overflowAmount).toBe(0);
+
+      const janRes = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${carryClassId}/fees?period=2030-02`));
+      const jan = janRes.body.perStudent.find((s) => s.studentId === carryStudent);
+      expect(jan.status).toBe('paid');
+      expect(jan.amount).toBe(0); // nothing newly entered this period
+      expect(jan.appliedAmount).toBe(10000);
+      expect(jan.carriedInAmount).toBe(10000);
+      expect(jan.carriedInFrom).toBe('2030-01');
+
+      const febRes = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${carryClassId}/fees?period=2030-03`));
+      const feb = febRes.body.perStudent.find((s) => s.studentId === carryStudent);
+      expect(feb.status).toBe('pending');
+      expect(feb.carriedInAmount).toBe(0);
+
+      // The class-wide "collected this month" for the origin month never exceeds what was expected that month.
+      expect(janRes.body.totalCollected).toBeLessThanOrEqual(janRes.body.totalExpected);
+    });
+
+    test('editing the original payment down recalculates the later advance month immediately', async () => {
+      await as(teacherAToken)(request(app).patch(`/api/classroom/students/${carryStudent}/fees/2030-01`).send({ amount: 10000 }));
+
+      const janRes = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${carryClassId}/fees?period=2030-02`));
+      const jan = janRes.body.perStudent.find((s) => s.studentId === carryStudent);
+      expect(jan.status).toBe('pending');
+      expect(jan.carriedInAmount).toBe(0);
+    });
+
+    test('a fee change applies to a not-yet-touched future month using its own current fee, independent of past carry-forward', async () => {
+      await as(teacherAToken)(request(app).patch(`/api/classroom/students/${carryStudent}/fees/2030-01`).send({ amount: 20000 }));
+      await as(teacherAToken)(request(app).patch(`/api/classroom/classes/${carryClassId}`).send({ feeAmount: 25000 }));
+
+      const marRes = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${carryClassId}/fees?period=2030-04`));
+      const mar = marRes.body.perStudent.find((s) => s.studentId === carryStudent);
+      expect(mar.expectedAmount).toBe(25000); // picks up the new fee, not the old 10,000 snapshot
+      expect(mar.status).toBe('pending');
+    });
+
+    test('an amount far beyond the 12-month cap stays flagged Overpaid on the origin month, showing only the un-absorbed remainder', async () => {
+      const cls = await as(teacherAToken)(
+        request(app).post('/api/classroom/classes').send({ name: 'Typo Guard Class', feeAmount: 10000 })
+      );
+      const typoClassId = cls.body.class.id;
+      const st = await as(teacherAToken)(request(app).post(`/api/classroom/classes/${typoClassId}/students`).send({ name: 'Rahul' }));
+      const typoStudent = st.body.student.id;
+
+      // 999,990 against a 10,000 fee: rawExcess = 989,990, cap = 120,000, overflow = 869,990.
+      const res = await as(teacherAToken)(
+        request(app).patch(`/api/classroom/students/${typoStudent}/fees/2030-01`).send({ amount: 999990 })
+      );
+      expect(res.body.fee.appliedAmount).toBe(10000);
+      expect(res.body.fee.overflowAmount).toBe(869990);
+
+      const boardRes = await as(teacherAToken)(request(app).get(`/api/classroom/classes/${typoClassId}/fees?period=2030-01`));
+      const row = boardRes.body.perStudent.find((s) => s.studentId === typoStudent);
+      expect(row.overflowAmount).toBe(869990);
+      expect(row.status).toBe('paid'); // status itself is still "paid"; the client layers the Overpaid badge on top via overflowAmount
     });
   });
 

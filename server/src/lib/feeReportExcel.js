@@ -11,15 +11,17 @@ const STATUS_STYLE = {
   overpaid: { fill: 'FFEFF6FF', font: 'FF1D4ED8', label: 'Overpaid' },
 };
 
+// A period is only flagged "Overpaid" once its excess couldn't be carried forward within the 12-month cap
+// (classroomFees.js's computeFeePeriod) — not just because more than the fee was entered (issue #44).
 function isOverpaid(s) {
-  return s.expectedAmount != null && s.amount > s.expectedAmount;
+  return (s.overflowAmount || 0) > 0;
 }
 
 /**
  * @param {{
  *   className: string,
  *   period: string,
- *   perStudent: Array<{name: string, rollNumber?: string|null, status: 'paid'|'partial'|'pending', amount: number, expectedAmount: number|null}>,
+ *   perStudent: Array<{name: string, rollNumber?: string|null, status: 'paid'|'partial'|'pending', amount: number, expectedAmount: number|null, overflowAmount: number}>,
  *   paid: number, partial: number, pending: number,
  *   totalCollected: number, totalExpected: number, totalPending: number,
  * }} report
@@ -43,7 +45,7 @@ async function buildFeeReportWorkbook(report) {
   let totalExtra = 0;
   for (const s of report.perStudent) {
     const overpaid = isOverpaid(s);
-    const extra = overpaid ? s.amount - s.expectedAmount : 0;
+    const extra = overpaid ? s.overflowAmount : 0;
     if (overpaid) {
       overpaidCount += 1;
       totalExtra += extra;
