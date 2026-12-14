@@ -183,6 +183,25 @@ describe('GeneratorPage — Snap-to-Lesson (SOURCE_GENERATION_ENABLED on)', () =
     expect(mockedResources.generateAssessmentFromSource).not.toHaveBeenCalled();
   });
 
+  test('an exit ticket from pages asks for 3, even with a stored count above the page limit', async () => {
+    const user = userEvent.setup();
+    mockedResources.generateAssessmentFromSource.mockResolvedValue(quizResult);
+    renderPage();
+
+    await user.upload(screen.getByTestId('source-file-input'), photo('page1.jpg'));
+    await screen.findByText('page1.jpg');
+    await user.type(screen.getByLabelText('Topic (required)'), 'Fractions');
+    const count = screen.getByLabelText(/number of questions/i);
+    await user.clear(count);
+    await user.type(count, '30');
+    await user.click(screen.getByRole('radio', { name: /exit ticket/i }));
+    await user.click(screen.getByRole('button', { name: /generate/i }));
+
+    await waitFor(() => expect(mockedResources.generateAssessmentFromSource).toHaveBeenCalled());
+    expect(mockedResources.generateAssessmentFromSource.mock.calls[0][0].questionCount).toBe(3);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   test("shows the server's retake-photo message when the pages can't be read", async () => {
     const user = userEvent.setup();
     const message = "We couldn't read these pages clearly. Retake the photo in good light, flat and in focus, and try again.";

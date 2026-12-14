@@ -52,6 +52,10 @@ const questionTypeSchema = z
 const MIN_QUESTIONS = 3;
 const MAX_QUESTIONS = 30;
 
+// An exit ticket is always this long. A request asking for another in-range count is overridden rather than rejected,
+// because older app builds send the picker's value. client/src/config.ts and mobile/src/config.ts hold the same number.
+const EXIT_TICKET_QUESTIONS = 3;
+
 const MAX_TOPIC = 200;
 const MAX_INSTRUCTIONS = 1000;
 
@@ -89,7 +93,14 @@ function normalizeQuestionTypes(questionType) {
   return Array.isArray(questionType) ? questionType : [questionType];
 }
 
+// Applied to a validated request (or one item of a set), before the prompt and the count check read it.
+function withFixedQuestionCount(config) {
+  return config.format === 'exit_ticket' ? { ...config, questionCount: EXIT_TICKET_QUESTIONS } : config;
+}
+
 module.exports = {
+  EXIT_TICKET_QUESTIONS,
+  withFixedQuestionCount,
   generateAssessmentSchema,
   normalizeQuestionTypes,
   FORMATS,

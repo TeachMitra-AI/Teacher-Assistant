@@ -84,6 +84,25 @@ describe('POST /api/resources/generate-set', () => {
     expect(byFormat.exit_ticket).toContain('Exit Ticket: Fractions');
   });
 
+  test('an exit ticket item asked for 10 questions is generated with 3, and the others keep their count', async () => {
+    const gemini = mockGeminiFetch([
+      geminiSuccess(JSON.stringify({ quiz: doc(5, 'Q'), exit_ticket: doc(3, 'E') })),
+    ]);
+    const res = await post(body({
+      items: [
+        { format: 'quiz', difficulty: 'medium', questionType: 'mcq', questionCount: 5 },
+        { format: 'exit_ticket', difficulty: 'easy', questionType: 'mcq', questionCount: 10 },
+      ],
+    }));
+
+    expect(res.status).toBe(200);
+    for (const r of res.body.results) expect(r.error).toBeNull();
+    const systemText = gemini.calls[0].body.systemInstruction.parts.map((p) => p.text).join('\n');
+    expect(systemText).toContain('Exactly 5 questions');
+    expect(systemText).toContain('Exactly 3 questions');
+    expect(systemText).not.toContain('Exactly 10 questions');
+  });
+
   // One bad artifact must not cost the teacher the good ones, and the retry must ask for only the failed one, or batching costs more than separate calls when anything goes wrong.
   test('retries only the failed artifact, keeping the ones that worked', async () => {
     const gemini = mockGeminiFetch([

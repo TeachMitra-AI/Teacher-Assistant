@@ -30,7 +30,7 @@ import { useRetryCountdown } from '../../lib/useRetryCountdown';
 import { retryMessage } from '../../lib/retryCountdown';
 import {
   ASSESSMENT_FORMATS, DIFFICULTIES, QUESTION_TYPES, LANGUAGES, GRADES, SUBJECTS,
-  QUESTION_COUNT_MIN, QUESTION_COUNT_MAX, QUESTION_COUNT_DEFAULT,
+  QUESTION_COUNT_MIN, QUESTION_COUNT_MAX, QUESTION_COUNT_DEFAULT, EXIT_TICKET_QUESTION_COUNT,
 } from '../../config';
 
 type Props = NativeStackScreenProps<GeneratorStackParamList, 'GeneratorForm'>;
@@ -78,6 +78,12 @@ export function GeneratorFormScreen({ navigation }: Props) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (retryAt != null && retryReady) setRetryAt(null);
   }, [retryAt, retryReady]);
+
+  // An exit ticket has a fixed length. It's derived, not written into the count state, so the teacher's own count is
+  // still there when they switch back to another format. Matches web's GeneratorPage.tsx.
+  const isExitTicket = format === 'exit_ticket';
+  const decreaseDisabled = isExitTicket || questionCount <= QUESTION_COUNT_MIN;
+  const increaseDisabled = isExitTicket || questionCount >= QUESTION_COUNT_MAX;
 
   function clampCount(n: number) {
     return Math.min(QUESTION_COUNT_MAX, Math.max(QUESTION_COUNT_MIN, n));
@@ -139,6 +145,7 @@ export function GeneratorFormScreen({ navigation }: Props) {
     const count = clampCount(Number(questionCountText) || QUESTION_COUNT_MIN);
     setQuestionCount(count);
     setQuestionCountText(String(count));
+    const requestedCount = isExitTicket ? EXIT_TICKET_QUESTION_COUNT : count;
     setGenerating(true);
     setError('');
     const questionType = questionTypePayload(questionTypes);
@@ -149,7 +156,7 @@ export function GeneratorFormScreen({ navigation }: Props) {
       topic: topic.trim(),
       difficulty,
       questionType,
-      questionCount: count,
+      questionCount: requestedCount,
       language,
       instructions: instructions.trim() || undefined,
     };
@@ -157,7 +164,7 @@ export function GeneratorFormScreen({ navigation }: Props) {
       const result = await generateAssessment(input);
       navigation.navigate('GeneratorResult', {
         format, grade: grade.trim(), subject: subject.trim(), topic: topic.trim(),
-        difficulty, questionType, questionCount: count, language,
+        difficulty, questionType, questionCount: requestedCount, language,
         content: result.content,
         structured: result.structured,
       });
@@ -287,21 +294,22 @@ export function GeneratorFormScreen({ navigation }: Props) {
 
         <View style={styles.field}>
           <ThemedText variant="muted" style={styles.label}>
-            Number of questions ({QUESTION_COUNT_MIN}–{QUESTION_COUNT_MAX})
+            Number of questions ({isExitTicket ? `fixed at ${EXIT_TICKET_QUESTION_COUNT}` : `${QUESTION_COUNT_MIN}–${QUESTION_COUNT_MAX}`})
           </ThemedText>
           <View style={styles.stepper}>
             <Pressable
               onPress={() => adjustCount(-1)}
-              disabled={questionCount <= QUESTION_COUNT_MIN}
-              style={[styles.stepperBtn, { borderColor: colors.border }, questionCount <= QUESTION_COUNT_MIN && styles.stepperBtnDisabled]}
+              disabled={decreaseDisabled}
+              style={[styles.stepperBtn, { borderColor: colors.border }, decreaseDisabled && styles.stepperBtnDisabled]}
               accessibilityRole="button"
               accessibilityLabel="Decrease question count"
             >
               <Minus size={18} color={colors.text} />
             </Pressable>
             <TextInput
-              style={[styles.stepperInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface2 }]}
-              value={questionCountText}
+              style={[styles.stepperInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface2 }, isExitTicket && styles.stepperBtnDisabled]}
+              value={isExitTicket ? String(EXIT_TICKET_QUESTION_COUNT) : questionCountText}
+              editable={!isExitTicket}
               onChangeText={handleCountChangeText}
               onBlur={handleCountBlur}
               keyboardType="number-pad"
@@ -311,8 +319,8 @@ export function GeneratorFormScreen({ navigation }: Props) {
             />
             <Pressable
               onPress={() => adjustCount(1)}
-              disabled={questionCount >= QUESTION_COUNT_MAX}
-              style={[styles.stepperBtn, { borderColor: colors.border }, questionCount >= QUESTION_COUNT_MAX && styles.stepperBtnDisabled]}
+              disabled={increaseDisabled}
+              style={[styles.stepperBtn, { borderColor: colors.border }, increaseDisabled && styles.stepperBtnDisabled]}
               accessibilityRole="button"
               accessibilityLabel="Increase question count"
             >

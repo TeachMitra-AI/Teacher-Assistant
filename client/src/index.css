@@ -4897,6 +4897,7 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 .generator-type-option.disabled { opacity: 0.45; cursor: not-allowed; }
 .generator-type-divider { height: 1px; background: var(--border); margin: 0.35rem 0.2rem; }
 
+.generator-grid input:disabled { opacity: 0.6; cursor: not-allowed; }
 .generator-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

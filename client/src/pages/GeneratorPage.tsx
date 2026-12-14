@@ -37,7 +37,7 @@ import {
 import type { ProvenanceSource } from '../assistant/types';
 import {
   ASSESSMENT_FORMATS, DIFFICULTIES, QUESTION_TYPES, LANGUAGES, GRADES, SUBJECTS,
-  QUESTION_COUNT_MIN, QUESTION_COUNT_MAX, QUESTION_COUNT_DEFAULT, ASSISTANT_ENABLED,
+  QUESTION_COUNT_MIN, QUESTION_COUNT_MAX, QUESTION_COUNT_DEFAULT, EXIT_TICKET_QUESTION_COUNT, ASSISTANT_ENABLED,
   STRUCTURED_QUESTIONS_ENABLED, SOURCE_GENERATION_ENABLED, MAX_SOURCE_FILES, MAX_SOURCE_QUESTIONS, ATTACHMENT_ACCEPT,
   SLIDES_ENABLED,
 } from '../config';
@@ -152,6 +152,11 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
   useEffect(() => {
     setQuestionCountInput(String(questionCount));
   }, [questionCount]);
+
+  // An exit ticket has a fixed length. It's derived, not written into `questionCount`, so the teacher's own count is
+  // still there when they switch back to another format.
+  const isExitTicket = format === 'exit_ticket';
+  const effectiveCount = isExitTicket ? EXIT_TICKET_QUESTION_COUNT : questionCount;
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -343,7 +348,7 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
       show('Please select at least one question type', 'error');
       return;
     }
-    if (sourceFiles.length > 0 && clampQuestionCount(questionCount) > MAX_SOURCE_QUESTIONS) {
+    if (sourceFiles.length > 0 && clampQuestionCount(effectiveCount) > MAX_SOURCE_QUESTIONS) {
       show(`From textbook pages, ask for at most ${MAX_SOURCE_QUESTIONS} questions`, 'error');
       return;
     }
@@ -370,7 +375,7 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
       topic: topic.trim(),
       difficulty,
       questionType: questionTypePayload(questionTypes),
-      questionCount: count,
+      questionCount: isExitTicket ? EXIT_TICKET_QUESTION_COUNT : count,
       language,
       instructions: instructions.trim() || undefined,
     };
@@ -441,9 +446,9 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
         ? buildStructuredPayload({
             instructions: docInstructions,
             questions: structuredQuestions,
-            format, difficulty, questionType, questionCount, topic: topic.trim(), examMeta,
+            format, difficulty, questionType, questionCount: effectiveCount, topic: topic.trim(), examMeta,
           })
-        : JSON.stringify({ format, difficulty, questionType, questionCount, topic: topic.trim(), examMeta });
+        : JSON.stringify({ format, difficulty, questionType, questionCount: effectiveCount, topic: topic.trim(), examMeta });
 
       const saved = await createResource({
         type: 'assessment',
@@ -695,14 +700,15 @@ export default function GeneratorPage({ preferences }: { preferences: ReturnType
             </label>
             <label className="ws-field">
               <span className="ws-label">
-                Number of questions ({QUESTION_COUNT_MIN}–{QUESTION_COUNT_MAX})
-                <FieldNote source={provenance.questionCount} uncertain={lowConfidence.includes('questionCount')} />
+                {isExitTicket ? `Questions (fixed at ${EXIT_TICKET_QUESTION_COUNT})` : `Number of questions (${QUESTION_COUNT_MIN}–${QUESTION_COUNT_MAX})`}
+                {!isExitTicket && <FieldNote source={provenance.questionCount} uncertain={lowConfidence.includes('questionCount')} />}
               </span>
               <input
                 type="number"
                 min={QUESTION_COUNT_MIN}
                 max={QUESTION_COUNT_MAX}
-                value={questionCountInput}
+                value={isExitTicket ? String(EXIT_TICKET_QUESTION_COUNT) : questionCountInput}
+                disabled={isExitTicket}
                 onChange={(e) => {
                   // Free typing: the box shows exactly what was typed (even empty or out of range); clamped on blur.
                   setQuestionCountInput(e.target.value);
