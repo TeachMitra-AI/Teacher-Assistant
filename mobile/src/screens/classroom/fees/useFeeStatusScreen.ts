@@ -77,7 +77,18 @@ export function useFeeStatusScreen(classId: string): FeeStatusScreenState {
       setBoard((prev) => {
         if (!prev) return prev;
         const perStudent = prev.perStudent.map((s) =>
-          s.studentId === studentId ? { ...s, amount: fee.amount, status: fee.status, expectedAmount: fee.expectedAmount } : s
+          s.studentId === studentId
+            ? {
+                ...s,
+                amount: fee.amount,
+                status: fee.status,
+                expectedAmount: fee.expectedAmount,
+                appliedAmount: fee.appliedAmount,
+                carriedInAmount: fee.carriedInAmount,
+                carriedInFrom: fee.carriedInFrom,
+                overflowAmount: fee.overflowAmount,
+              }
+            : s
         );
         const paid = perStudent.filter((s) => s.status === 'paid').length;
         const partial = perStudent.filter((s) => s.status === 'partial').length;
@@ -87,7 +98,8 @@ export function useFeeStatusScreen(classId: string): FeeStatusScreenState {
           paid,
           partial,
           pending: perStudent.length - paid - partial,
-          totalCollected: perStudent.reduce((sum, s) => sum + s.amount, 0),
+          // appliedAmount, not the raw amount entered, so this merge can't push "collected" past "expected" (issue #44).
+          totalCollected: perStudent.reduce((sum, s) => sum + s.appliedAmount, 0),
         };
       });
     } catch (err) {

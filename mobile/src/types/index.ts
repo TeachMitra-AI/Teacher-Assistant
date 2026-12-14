@@ -609,8 +609,16 @@ export interface StudentFeeStatus {
   name: string;
   rollNumber?: string | null;
   status: FeeStatus;
-  amount: number; // rupees paid so far this period
+  amount: number; // raw rupees entered for this period — what the input edits, unaffected by carry-forward
   expectedAmount: number | null; // snapshot of the class's feeAmount when this period was first touched; null if the class had none set yet
+  // Carry-forward (issue #44): `appliedAmount` is what actually counts toward this period (capped at expectedAmount),
+  // possibly topped up by `carriedInAmount` from an earlier period named by `carriedInFrom`. `overflowAmount` is only
+  // ever nonzero once a single excess exceeds the 12-month carry-forward cap — that's what the "Overpaid" badge
+  // reflects now, not a plain `amount > expectedAmount` comparison.
+  appliedAmount: number;
+  carriedInAmount: number;
+  carriedInFrom: string | null;
+  overflowAmount: number;
 }
 
 // GET .../classes/:classId/fees?period=
@@ -636,6 +644,10 @@ export interface FeeRecordDto {
   status: FeeStatus;
   amount: number;
   expectedAmount: number | null;
+  appliedAmount: number;
+  carriedInAmount: number;
+  carriedInFrom: string | null;
+  overflowAmount: number;
   updatedAt: string;
 }
 

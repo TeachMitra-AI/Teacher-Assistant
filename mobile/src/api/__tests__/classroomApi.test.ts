@@ -85,7 +85,10 @@ describe('classroomApi', () => {
 
   it('setFeeAmount PATCHes exactly one amount change', async () => {
     api.mockResolvedValueOnce({
-      fee: { id: 'f1', studentId: 's1', classId: 'c1', period: '2026-08', status: 'paid', amount: 500, expectedAmount: 500, updatedAt: '' },
+      fee: {
+        id: 'f1', studentId: 's1', classId: 'c1', period: '2026-08', status: 'paid', amount: 500, expectedAmount: 500,
+        appliedAmount: 500, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0, updatedAt: '',
+      },
     });
     await setFeeAmount('s1', '2026-08', 500);
     expect(api).toHaveBeenCalledWith('/classroom/students/s1/fees/2026-08', {

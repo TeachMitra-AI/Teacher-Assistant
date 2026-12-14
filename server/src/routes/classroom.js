@@ -27,7 +27,7 @@ const {
   getTeacherAttendanceToday,
   getTeacherAttendanceMonth,
 } = require('../lib/classroomAttendance');
-const { deriveFeeStatus, getClassFeeStatus, getTeacherFeeCounts } = require('../lib/classroomFees');
+const { deriveFeeStatus, computeFeePeriod, getClassFeeStatus, getTeacherFeeCounts, isValidFeePeriod } = require('../lib/classroomFees');
 const { buildFeeReportWorkbook } = require('../lib/feeReportExcel');
 const { rollNumberKey, compareByRollNumber } = require('../lib/classroomStudents');
 const { isUniqueConstraintError } = require('../lib/prismaErrors');
@@ -122,15 +122,22 @@ function studentToDto(s) {
   };
 }
 
-function feeToDto(f) {
+// `computed` is this period's carry-forward-aware result (classroomFees.js's computeFeePeriod); the record's own
+// stored `status` is the naive single-period value written at upsert time and isn't what the client should read —
+// see the PATCH route below.
+function feeToDto(f, computed) {
   return {
     id: f.id,
     studentId: f.studentId,
     classId: f.classId,
     period: f.period,
-    status: f.status,
+    status: computed.status,
     amount: f.amount || 0,
-    expectedAmount: f.expectedAmount,
+    expectedAmount: computed.expectedAmount,
+    appliedAmount: computed.appliedAmount,
+    carriedInAmount: computed.carriedInAmount,
+    carriedInFrom: computed.carriedInFrom,
+    overflowAmount: computed.overflowAmount,
     updatedAt: f.updatedAt,
   };
 }
@@ -550,7 +557,7 @@ const updateFeeSchema = z.object({ amount: z.number().int().min(0).max(MAX_FEE_A
 router.get('/classroom/classes/:classId/fees', ...gate, asyncHandler(async (req, res) => {
   const cls = await findOwnedClass(req.params.classId, req.user.id);
   if (!cls) return res.status(404).json({ error: 'Class not found.' });
-  if (!isValidMonth(req.query.period)) {
+  if (!isValidFeePeriod(req.query.period)) {
     return res.status(400).json({ error: 'A valid "period" query param (YYYY-MM) is required.' });
   }
   const status = await getClassFeeStatus(prisma, { classId: cls.id, teacherId: req.user.id, period: req.query.period });
@@ -558,7 +565,7 @@ router.get('/classroom/classes/:classId/fees', ...gate, asyncHandler(async (req,
 }));
 
 router.patch('/classroom/students/:studentId/fees/:period', ...gate, asyncHandler(async (req, res) => {
-  if (!isValidMonth(req.params.period)) {
+  if (!isValidFeePeriod(req.params.period)) {
     return res.status(400).json({ error: 'Invalid period.' });
   }
   const parsed = updateFeeSchema.safeParse(req.body || {});
@@ -594,6 +601,11 @@ router.patch('/classroom/students/:studentId/fees/:period', ...gate, asyncHandle
     },
     update: { amount, status, paidAt },
   });
+
+  // The DTO reflects this period's carry-forward-aware status, not the naive single-period `status` just written
+  // above (which stays as a simple amount-vs-expectedAmount snapshot for the DB row itself).
+  const allRecords = await prisma.feeRecord.findMany({ where: { studentId: student.id } });
+  const computed = computeFeePeriod(allRecords, cls?.feeAmount ?? null, req.params.period);
 
   // System reminder: "N students still pending fees this month", linking to the class's Reports tab. Best-effort like
   // routes/resources.js's saved-resource hook; a failure must never cost the teacher the payment. There's no scheduler,
@@ -632,7 +644,7 @@ router.patch('/classroom/students/:studentId/fees/:period', ...gate, asyncHandle
     console.error('[notifications] fee_pending_reminder_failed', { message: notifyError.message });
   }
 
-  res.json({ fee: feeToDto(record) });
+  res.json({ fee: feeToDto(record, computed) });
 }));
 
 // GET .../fees/export?period=: Excel download with real amounts and the same Paid/Partial/Pending colouring as the
@@ -640,7 +652,7 @@ router.patch('/classroom/students/:studentId/fees/:period', ...gate, asyncHandle
 router.get('/classroom/classes/:classId/fees/export', ...gate, asyncHandler(async (req, res) => {
   const cls = await findOwnedClass(req.params.classId, req.user.id);
   if (!cls) return res.status(404).json({ error: 'Class not found.' });
-  if (!isValidMonth(req.query.period)) {
+  if (!isValidFeePeriod(req.query.period)) {
     return res.status(400).json({ error: 'A valid "period" query param (YYYY-MM) is required.' });
   }
   const period = req.query.period;

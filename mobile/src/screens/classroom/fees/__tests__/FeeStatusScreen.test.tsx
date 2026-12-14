@@ -41,8 +41,8 @@ const BOARD_RESPONSE: ClassFeeStatus = {
   totalExpected: 1000,
   totalPending: 1000,
   perStudent: [
-    { studentId: 's1', name: 'Asha', rollNumber: '1', status: 'pending', amount: 0, expectedAmount: 500 },
-    { studentId: 's2', name: 'Ben', rollNumber: '2', status: 'partial', amount: 200, expectedAmount: 500 },
+    { studentId: 's1', name: 'Asha', rollNumber: '1', status: 'pending', amount: 0, expectedAmount: 500, appliedAmount: 0, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
+    { studentId: 's2', name: 'Ben', rollNumber: '2', status: 'partial', amount: 200, expectedAmount: 500, appliedAmount: 200, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
   ],
 };
 
@@ -93,7 +93,8 @@ describe('FeeStatusScreen', () => {
 
     await fireEvent.changeText(screen.getByTestId('fee-amount-input-s1'), '500');
     setFeeAmount.mockResolvedValueOnce({
-      id: 'f1', studentId: 's1', classId: 'c1', period: PERIOD, status: 'paid', amount: 500, expectedAmount: 500, updatedAt: '',
+      id: 'f1', studentId: 's1', classId: 'c1', period: PERIOD, status: 'paid', amount: 500, expectedAmount: 500,
+      appliedAmount: 500, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0, updatedAt: '',
     });
 
     await fireEvent.press(screen.getByTestId('fee-save-s1'));
@@ -107,7 +108,7 @@ describe('FeeStatusScreen', () => {
     expect(getFeeStatus).toHaveBeenCalledTimes(1);
   });
 
-  it('asks before saving an amount above the fee, and saves only on "Save anyway"', async () => {
+  it('asks before saving an amount above the fee, and saves only on "Save anyway" — then shows Paid since the excess carries forward (issue #44)', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     getFeeStatus.mockResolvedValueOnce(BOARD_RESPONSE);
     await act(async () => {
@@ -127,14 +128,40 @@ describe('FeeStatusScreen', () => {
     expect(buttons?.[0].onPress).toBeUndefined();
 
     setFeeAmount.mockResolvedValueOnce({
-      id: 'f1', studentId: 's1', classId: 'c1', period: PERIOD, status: 'paid', amount: 900, expectedAmount: 500, updatedAt: '',
+      id: 'f1', studentId: 's1', classId: 'c1', period: PERIOD, status: 'paid', amount: 900, expectedAmount: 500,
+      appliedAmount: 500, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0, updatedAt: '',
     });
     await act(async () => {
       buttons?.[1].onPress?.();
     });
 
     expect(setFeeAmount).toHaveBeenCalledWith('s1', PERIOD, 900);
-    await waitFor(() => expect(screen.getByTestId('fee-status-s1').props.children).toBe('Overpaid · Paid ₹900 (+₹400)'));
+    await waitFor(() => expect(screen.getByTestId('fee-status-s1').props.children).toBe('Paid ₹500'));
+    alert.mockRestore();
+  });
+
+  it('still shows Overpaid, with only the un-absorbed remainder, once an excess exceeds the 12-month carry-forward cap', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    getFeeStatus.mockResolvedValueOnce(BOARD_RESPONSE);
+    await act(async () => {
+      renderScreen();
+    });
+    await waitFor(() => expect(screen.getByText('Asha')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByTestId('fee-amount-input-s1'), '999999');
+    await fireEvent.press(screen.getByTestId('fee-save-s1'));
+    const [, , buttons] = alert.mock.calls[0];
+
+    // 999,999 against a 500 fee: rawExcess 999,499, cap 12 * 500 = 6,000, overflow 993,499.
+    setFeeAmount.mockResolvedValueOnce({
+      id: 'f1', studentId: 's1', classId: 'c1', period: PERIOD, status: 'paid', amount: 999999, expectedAmount: 500,
+      appliedAmount: 500, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 993499, updatedAt: '',
+    });
+    await act(async () => {
+      buttons?.[1].onPress?.();
+    });
+
+    await waitFor(() => expect(screen.getByTestId('fee-status-s1').props.children).toBe('Overpaid · Paid ₹999999 (+₹993499)'));
     alert.mockRestore();
   });
 

@@ -21,7 +21,7 @@ import { useTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/tokens';
 import { spacing, radius } from '../../../theme/tokens';
 import { formatMonthLabel } from '../../../lib/classroomDate';
-import { feeBadgeText, isOverpaid, FEE_STATUS_LABEL } from '../../../lib/feeBadge';
+import { feeBadgeText, hasOverflow, FEE_STATUS_LABEL } from '../../../lib/feeBadge';
 import { sortByRollNumber } from '../../../lib/students';
 import { useReportsScreen, type TileFilter } from './useReportsScreen';
 import { FeeStatusModal } from './FeeStatusModal';
@@ -90,7 +90,7 @@ export function ReportsScreen({ route }: Props) {
   }
 
   const owing = board ? sortByRollNumber(board.perStudent.filter((s) => s.status !== 'paid')) : [];
-  const overpaidCount = board ? board.perStudent.filter(isOverpaid).length : 0;
+  const overpaidCount = board ? board.perStudent.filter(hasOverflow).length : 0;
 
   const tileDefs: { filter: TileFilter; value: number; label: string; tone: TileTone; accessibilityLabel: string }[] = board
     ? [
@@ -108,7 +108,7 @@ export function ReportsScreen({ route }: Props) {
       : selectedFilter === 'all'
         ? sortByRollNumber(board.perStudent)
         : selectedFilter === 'overpaid'
-          ? sortByRollNumber(board.perStudent.filter(isOverpaid))
+          ? sortByRollNumber(board.perStudent.filter(hasOverflow))
           : sortByRollNumber(board.perStudent.filter((s) => s.status === selectedFilter));
 
   const modalTitle =

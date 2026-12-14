@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FeeStatusBoard from './FeeStatusBoard';
 import * as classroomApi from '../../lib/classroomApi';
-import type { ClassFeeStatus } from '../../types';
+import type { ClassFeeStatus, FeeRecordDto } from '../../types';
 
 vi.mock('../Toast', () => ({ useToast: () => ({ show: vi.fn() }) }));
 
@@ -19,8 +19,8 @@ const BOARD: ClassFeeStatus = {
   period: '2026-12', totalStudents: 2, paid: 0, partial: 1, pending: 1,
   feeAmount: 500, totalCollected: 200, totalExpected: 1000, totalPending: 800,
   perStudent: [
-    { studentId: 's1', name: 'Asha', rollNumber: '1', status: 'pending', amount: 0, expectedAmount: 500 },
-    { studentId: 's2', name: 'Ben', rollNumber: '2', status: 'partial', amount: 200, expectedAmount: 500 },
+    { studentId: 's1', name: 'Asha', rollNumber: '1', status: 'pending', amount: 0, expectedAmount: 500, appliedAmount: 0, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
+    { studentId: 's2', name: 'Ben', rollNumber: '2', status: 'partial', amount: 200, expectedAmount: 500, appliedAmount: 200, carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0 },
   ],
 };
 
@@ -32,9 +32,11 @@ async function enterAndSave(amount: string) {
   return input;
 }
 
-function mockSave(amount: number) {
+function mockSave(amount: number, overrides: Partial<Pick<FeeRecordDto, 'appliedAmount' | 'carriedInAmount' | 'carriedInFrom' | 'overflowAmount'>> = {}) {
   mockedApi.setFeeAmount.mockResolvedValueOnce({
-    id: 'f1', studentId: 's1', classId: 'c1', period: '2026-12', status: 'paid', amount, expectedAmount: 500, updatedAt: '',
+    id: 'f1', studentId: 's1', classId: 'c1', period: '2026-12', status: 'paid', amount, expectedAmount: 500,
+    appliedAmount: Math.min(amount, 500), carriedInAmount: 0, carriedInFrom: null, overflowAmount: 0,
+    updatedAt: '', ...overrides,
   });
 }
 
@@ -50,7 +52,7 @@ describe('FeeStatusBoard', () => {
     expect(screen.getByText('Pending · Owes ₹500')).toBeInTheDocument();
   });
 
-  test('an amount above the fee saves only after "Save anyway"', async () => {
+  test('an amount above the fee saves only after "Save anyway", then shows Paid — the excess carries forward instead of showing Overpaid (issue #44)', async () => {
     mockSave(900);
     await enterAndSave('900');
 
@@ -62,8 +64,16 @@ describe('FeeStatusBoard', () => {
 
     expect(mockedApi.setFeeAmount).toHaveBeenCalledTimes(1);
     expect(mockedApi.setFeeAmount).toHaveBeenCalledWith('s1', expect.any(String), 900);
-    expect(await screen.findByText('Overpaid · Paid ₹900 (+\u2060₹400)')).toBeInTheDocument();
+    expect(await screen.findByText('Paid ₹500')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  test('an amount whose excess exceeds the 12-month carry-forward cap still shows Overpaid, with only the un-absorbed remainder', async () => {
+    mockSave(999999, { overflowAmount: 869999 });
+    await enterAndSave('999999');
+    await userEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+
+    expect(await screen.findByText('Overpaid · Paid ₹999999 (+\u2060₹869999)')).toBeInTheDocument();
   });
 
   test('cancelling saves nothing and keeps the typed amount', async () => {
