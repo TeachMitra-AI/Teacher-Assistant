@@ -275,7 +275,7 @@ function FeedbackView({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!category) return;
+    if (!category || message.trim().length === 0) return;
     setSubmitting(true);
     try {
       await createSupportTicket({
@@ -311,7 +311,7 @@ function FeedbackView({
           ))}
         </div>
 
-        <label className="field-label" htmlFor="feedback-message">Anything you&rsquo;d like to add? (optional)</label>
+        <label className="field-label" htmlFor="feedback-message">Anything you&rsquo;d like to add?</label>
         <textarea
           id="feedback-message"
           className="text-input"
@@ -320,8 +320,9 @@ function FeedbackView({
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
+        <p className="help-char-count">{message.length} / {MAX_SUPPORT_DESCRIPTION_LENGTH}</p>
 
-        <button className="btn-primary help-submit" type="submit" disabled={submitting || !category}>
+        <button className="btn-primary help-submit" type="submit" disabled={submitting || !category || message.trim().length === 0}>
           {submitting ? <Loader2 size={16} className="spin" aria-hidden="true" /> : 'Send feedback'}
         </button>
       </form>
