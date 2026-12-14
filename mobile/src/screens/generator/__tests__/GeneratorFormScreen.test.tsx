@@ -169,6 +169,32 @@ describe('GeneratorFormScreen', () => {
     })));
   });
 
+  it('locks an Exit Ticket at 3 questions and restores the previous count on switching back', async () => {
+    generateAssessment.mockResolvedValueOnce({ content: 'c', structured: undefined, requestId: 'r1' });
+    const navigation = await renderScreen();
+    await fireEvent.changeText(screen.getByLabelText('Topic *'), 'Fractions');
+    await fireEvent.changeText(screen.getByLabelText('Number of questions'), '20');
+
+    await fireEvent.press(screen.getByText('Exit Ticket'));
+    expect(screen.getByText('Number of questions (fixed at 3)')).toBeTruthy();
+    expect(screen.getByDisplayValue('3')).toBeTruthy();
+    expect(screen.getByLabelText('Number of questions').props.editable).toBe(false);
+    expect(screen.getByLabelText('Decrease question count').props.accessibilityState?.disabled).toBe(true);
+    expect(screen.getByLabelText('Increase question count').props.accessibilityState?.disabled).toBe(true);
+
+    await fireEvent.press(screen.getByText('Generate'));
+    await waitFor(() => expect(generateAssessment).toHaveBeenCalledWith(expect.objectContaining({
+      format: 'exit_ticket', questionCount: 3,
+    })));
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('GeneratorResult', expect.objectContaining({
+      questionCount: 3,
+    })));
+
+    await fireEvent.press(screen.getByText('Quiz'));
+    expect(screen.getByDisplayValue('20')).toBeTruthy();
+    expect(screen.getByLabelText('Number of questions').props.editable).toBe(true);
+  });
+
   it('shows an inline error and does not navigate when generation fails', async () => {
     generateAssessment.mockRejectedValueOnce(new Error('boom'));
     const navigation = await renderScreen();

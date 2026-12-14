@@ -183,6 +183,10 @@ describe('contract drift — pair B: generator schema vs client picker options',
     expect(extractNumericConst(config, 'QUESTION_COUNT_MAX')).toBe(generatorSchema.MAX_QUESTIONS);
   });
 
+  test('the fixed exit ticket count matches', () => {
+    expect(extractNumericConst(config, 'EXIT_TICKET_QUESTION_COUNT')).toBe(generatorSchema.EXIT_TICKET_QUESTIONS);
+  });
+
   test('the client default count sits inside the schema bounds', () => {
     const dflt = extractNumericConst(config, 'QUESTION_COUNT_DEFAULT');
     expect(dflt).toBeGreaterThanOrEqual(generatorSchema.MIN_QUESTIONS);

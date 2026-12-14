@@ -844,6 +844,33 @@ describe('My Library — /api/resources', () => {
       expect(res.body.content).toContain('## Teacher Answer Key');
     });
 
+    test('an exit ticket asked for 10 questions is generated with exactly 3', async () => {
+      const gemini = mockGeminiFetch([mockAssessmentJsonResponse({ count: 3, type: 'mcq' })]);
+      const res = await generate(teacherAToken, { ...validConfig, format: 'exit_ticket', questionCount: 10 });
+      expect(res.status).toBe(200);
+      expect(JSON.parse(res.body.structured).questions).toHaveLength(3);
+      const systemText = gemini.calls[0].body.systemInstruction.parts.map((p) => p.text).join('\n');
+      expect(systemText).toContain('Number of questions: exactly 3');
+      expect(systemText).not.toContain('exactly 10');
+    });
+
+    test('an exit ticket response with more than 3 questions is rejected', async () => {
+      mockGeminiFetch([mockAssessmentJsonResponse({ count: 10, type: 'mcq' })]);
+      const res = await generate(teacherAToken, { ...validConfig, format: 'exit_ticket', questionCount: 10 });
+      expect(res.status).toBe(502);
+      expect(res.body.code).toBe('INVALID_AI_RESPONSE');
+    });
+
+    test.each([
+      ['an out-of-range count', { questionCount: 31 }],
+      ['an unknown key', { userId: 'someone-else' }],
+    ])('an exit ticket with %s is still a 400 and never reaches Gemini', async (_name, over) => {
+      const gemini = mockGeminiFetch([mockAssessmentJsonResponse({ count: 3, type: 'mcq' })]);
+      const res = await generate(teacherAToken, { ...validConfig, format: 'exit_ticket', ...over });
+      expect(res.status).toBe(400);
+      expect(gemini.calls).toHaveLength(0);
+    });
+
     // Student Name / Roll No. / Date aren't baked into the generated Markdown as hardcoded lines; the teacher-configured
     // letterhead (Resource.structured.examMeta) is rendered client-side by ExamHeader.tsx, for quiz and worksheet alike.
     test('does NOT hardcode Student Name/Date lines into the document (superseded by the client-rendered letterhead)', async () => {

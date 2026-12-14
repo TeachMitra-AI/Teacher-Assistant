@@ -271,6 +271,16 @@ describe('POST /api/resources/generate-from-source — happy path', () => {
     expect(rows).toHaveLength(0);
   });
 
+  test('an exit ticket asked for 10 questions is generated with exactly 3', async () => {
+    const { calls } = mockGeminiFetch([sourceDocResponse()]);
+    const res = await post({ params: { ...VALID_PARAMS, format: 'exit_ticket', questionCount: 10 } });
+
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body.structured).questions).toHaveLength(3);
+    const systemText = calls[0].body.systemInstruction.parts.map((p) => p.text).join('\n');
+    expect(systemText).toContain('Number of questions: exactly 3');
+  });
+
   test('three photos go to Gemini together in ONE call', async () => {
     const { mock, calls } = mockGeminiFetch([sourceDocResponse()]);
     const res = await post({ files: [['p1.jpg', JPEG_BYTES], ['p2.png', PNG_BYTES], ['p3.jpg', JPEG_BYTES]] });

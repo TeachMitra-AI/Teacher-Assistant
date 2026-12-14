@@ -195,6 +195,8 @@ export const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
 export const QUESTION_COUNT_MIN = 3;
 export const QUESTION_COUNT_MAX = 30;
 export const QUESTION_COUNT_DEFAULT = 10;
+// An exit ticket is always this long; the server overrides any other count (EXIT_TICKET_QUESTIONS).
+export const EXIT_TICKET_QUESTION_COUNT = 3;
 
 // ---- Structured Question Model (Generator v2) -------------------------------
 //

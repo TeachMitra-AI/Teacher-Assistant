@@ -29,7 +29,7 @@ const { MAX_META, MAX_LANGUAGE } = require('../lib/resourceFields');
 // `more_questions` assist action below.
 const {
   generateAssessmentSchema, QUESTION_TYPES: REQUEST_QUESTION_TYPES, NEW_QUESTION_TYPES, MAX_QUESTIONS,
-  normalizeQuestionTypes, generateFromSourceSchema,
+  normalizeQuestionTypes, generateFromSourceSchema, withFixedQuestionCount,
 } = require('../actions/schemas/generateAssessment');
 const { generateAssessmentSetSchema } = require('../actions/schemas/generateAssessmentSet');
 // Structured question model (docs/generator-v2-plan.md). Gates only the 3 new question types and the
@@ -1257,7 +1257,7 @@ router.post('/resources/generate', authRequired, asyncHandler(async (req, res) =
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid generation request.', requestId });
   }
-  const config = parsed.data;
+  const config = withFixedQuestionCount(parsed.data);
 
   // The 3 new question types are gated separately from the existing ones: a cached client requesting one while the
   // flag is off gets a clear 503, never a silent accept.
@@ -1455,7 +1455,7 @@ router.post(
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid generation request.', requestId });
     }
-    const config = parsed.data;
+    const config = withFixedQuestionCount(parsed.data);
 
     // Same gate as /resources/generate for the 3 new question types.
     if (normalizeQuestionTypes(config.questionType).some((t) => NEW_QUESTION_TYPES.includes(t))
@@ -1531,7 +1531,7 @@ router.post('/resources/generate-set', authRequired, asyncHandler(async (req, re
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid generation request.', requestId });
   }
-  const config = parsed.data;
+  const config = { ...parsed.data, items: parsed.data.items.map(withFixedQuestionCount) };
 
   // Structured Question Model (Generator v2) — same gate as
   // /resources/generate, checked per item since each item has its own type.

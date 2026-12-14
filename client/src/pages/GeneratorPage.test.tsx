@@ -142,6 +142,49 @@ describe('GeneratorPage — legacy fallback (STRUCTURED_QUESTIONS_ENABLED off)',
   });
 });
 
+describe('GeneratorPage — Exit Ticket has a fixed question count', () => {
+  const countField = () => screen.getByRole('spinbutton');
+
+  async function setCount(user: ReturnType<typeof userEvent.setup>, value: string) {
+    await user.clear(countField());
+    await user.type(countField(), value);
+  }
+
+  test('locks the field at 3, and restores the previous count on switching back', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await setCount(user, '30');
+
+    await user.click(screen.getByRole('radio', { name: /exit ticket/i }));
+    expect(countField()).toBeDisabled();
+    expect(countField()).toHaveValue(3);
+    expect(screen.getByText('Questions (fixed at 3)')).toBeInTheDocument();
+
+    for (const name of [/quiz/i, /worksheet/i, /homework/i]) {
+      await user.click(screen.getByRole('radio', { name }));
+      expect(countField()).toBeEnabled();
+      expect(countField()).toHaveValue(30);
+    }
+  });
+
+  test('requests and saves 3 questions whatever the count was', async () => {
+    const user = userEvent.setup();
+    mockedResources.generateAssessment.mockResolvedValue({ content: '# Exit Ticket\n\n1. Q?', requestId: 'r1' });
+    mockedResources.createResource.mockResolvedValue({ id: 'saved1' } as never);
+    renderPage();
+    await setCount(user, '30');
+    await user.click(screen.getByRole('radio', { name: /exit ticket/i }));
+
+    await fillAndGenerate(user);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Preview' })).toBeInTheDocument());
+    expect(mockedResources.generateAssessment.mock.lastCall![0].questionCount).toBe(3);
+
+    await user.click(screen.getByRole('button', { name: /save to library/i }));
+    await waitFor(() => expect(mockedResources.createResource).toHaveBeenCalled());
+    expect(JSON.parse(mockedResources.createResource.mock.lastCall![0].structured!).questionCount).toBe(3);
+  });
+});
+
 // A teacher can tick more than one specific question type via a dropdown checklist, instead of only one or "Mixed".
 describe('GeneratorPage — question type multi-select dropdown (issue #95)', () => {
   function openQuestionTypeDropdown(user: ReturnType<typeof userEvent.setup>) {
