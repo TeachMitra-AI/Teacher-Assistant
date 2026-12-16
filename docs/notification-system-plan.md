@@ -207,6 +207,8 @@ New router `server/src/routes/notifications.js`, mounted in `index.js` as
 | GET | `/api/notifications/unread-count` | `authRequired` | `{ count }` — cheap, indexed `count()`; polled as a realtime fallback (see §5) and called once on app load |
 | PATCH | `/api/notifications/:id/read` | `authRequired` | Marks one of *the caller's own* notifications read (404 if it isn't theirs — never leak existence of another user's row) |
 | PATCH | `/api/notifications/read-all` | `authRequired` | Marks every unread notification of the caller's read in one `updateMany` |
+| DELETE | `/api/notifications/:id` | `authRequired` | Dismisses one of the caller's own notifications (soft delete: sets `dismissedAt`; 404 if it isn't theirs) |
+| DELETE | `/api/notifications` | `authRequired` | "Clear all": dismisses every notification of the caller's. Dismissed rows are left out of the list and unread count |
 | POST | `/api/notifications` | `authRequired` + `requireRole('school_admin','resource_person','super_admin')` | Send/broadcast — body validated by zod (`title`, `message`, `type`, `link?`, `target: { scope: 'all'\|'school'\|'role'\|'users', schoolIds?, roles?, userIds? }`); backend re-derives the caller's allowed scope via `schoolScope()` and clamps/rejects rather than trusting the body (§7) |
 
 All list/mutate routes only ever touch rows where `recipientId ===

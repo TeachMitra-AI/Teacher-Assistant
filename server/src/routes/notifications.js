@@ -64,9 +64,9 @@ router.get('/notifications', authRequired, requireNotificationsEnabled(), asyncH
   const { limit, page, skip } = parseListQuery(req.query);
 
   const [total, rows] = await Promise.all([
-    prisma.notification.count({ where: { recipientId: req.user.id } }),
+    prisma.notification.count({ where: { recipientId: req.user.id, dismissedAt: null } }),
     prisma.notification.findMany({
-      where: { recipientId: req.user.id },
+      where: { recipientId: req.user.id, dismissedAt: null },
       orderBy: NEWEST_FIRST,
       skip,
       take: limit,
@@ -79,14 +79,14 @@ router.get('/notifications', authRequired, requireNotificationsEnabled(), asyncH
 // GET /api/notifications/unread-count: cheap indexed count for the badge. Register before the `:id` routes so
 // "unread-count" isn't captured as an :id (as with /tickets/stats in adminSupport.js).
 router.get('/notifications/unread-count', authRequired, requireNotificationsEnabled(), asyncHandler(async (req, res) => {
-  const count = await prisma.notification.count({ where: { recipientId: req.user.id, read: false } });
+  const count = await prisma.notification.count({ where: { recipientId: req.user.id, read: false, dismissedAt: null } });
   res.json({ count });
 }));
 
 // PATCH /api/notifications/read-all: marks the caller's unread notifications read in one updateMany. Register before /:id/read.
 router.patch('/notifications/read-all', authRequired, requireNotificationsEnabled(), asyncHandler(async (req, res) => {
   const result = await prisma.notification.updateMany({
-    where: { recipientId: req.user.id, read: false },
+    where: { recipientId: req.user.id, read: false, dismissedAt: null },
     data: { read: true, readAt: new Date() },
   });
   res.json({ updated: result.count });
@@ -95,18 +95,44 @@ router.patch('/notifications/read-all', authRequired, requireNotificationsEnable
 // PATCH /api/notifications/:id/read: marks one of the caller's own notifications read. Someone else's id 404s, never 403s.
 router.patch('/notifications/:id/read', authRequired, requireNotificationsEnabled(), asyncHandler(async (req, res) => {
   const result = await prisma.notification.updateMany({
-    where: { id: req.params.id, recipientId: req.user.id, read: false },
+    where: { id: req.params.id, recipientId: req.user.id, read: false, dismissedAt: null },
     data: { read: true, readAt: new Date() },
   });
   if (result.count === 0) {
-    // A notification that doesn't exist or isn't the caller's is a 404; one already read is a harmless no-op, not an error.
+    // A notification that doesn't exist, was dismissed, or isn't the caller's is a 404; one already read is a harmless no-op.
+    const exists = await prisma.notification.findFirst({
+      where: { id: req.params.id, recipientId: req.user.id, dismissedAt: null },
+      select: { id: true },
+    });
+    if (!exists) return res.status(404).json({ error: 'Notification not found.' });
+  }
+  res.json({ id: req.params.id, read: true });
+}));
+
+// DELETE /api/notifications: "Clear all". A soft delete: rows are kept (the fee reminder dedupes against them).
+router.delete('/notifications', authRequired, requireNotificationsEnabled(), asyncHandler(async (req, res) => {
+  const result = await prisma.notification.updateMany({
+    where: { recipientId: req.user.id, dismissedAt: null },
+    data: { dismissedAt: new Date() },
+  });
+  res.json({ dismissed: result.count });
+}));
+
+// DELETE /api/notifications/:id: dismisses one of the caller's own notifications. Someone else's id 404s, never 403s.
+router.delete('/notifications/:id', authRequired, requireNotificationsEnabled(), asyncHandler(async (req, res) => {
+  const result = await prisma.notification.updateMany({
+    where: { id: req.params.id, recipientId: req.user.id, dismissedAt: null },
+    data: { dismissedAt: new Date() },
+  });
+  if (result.count === 0) {
+    // Already dismissed (another tab or device) is a harmless no-op.
     const exists = await prisma.notification.findFirst({
       where: { id: req.params.id, recipientId: req.user.id },
       select: { id: true },
     });
     if (!exists) return res.status(404).json({ error: 'Notification not found.' });
   }
-  res.json({ id: req.params.id, read: true });
+  res.json({ id: req.params.id, dismissed: true });
 }));
 
 // Device tokens (OS-level push)

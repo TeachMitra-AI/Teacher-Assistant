@@ -6,6 +6,7 @@
 // NotificationContext's own state machine is covered by
 // notifications/__tests__/NotificationContext.test.tsx.
 import React from 'react';
+import { Alert, type AlertButton } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { ThemeProvider } from '../../../theme/ThemeContext';
 import { NotificationsScreen } from '../NotificationsScreen';
@@ -45,6 +46,8 @@ function baseCtx() {
     loadMore: jest.fn(),
     markRead: jest.fn(),
     markAllRead: jest.fn(),
+    dismiss: jest.fn(),
+    clearAll: jest.fn(),
   };
 }
 
@@ -135,6 +138,38 @@ describe('NotificationsScreen', () => {
       renderScreen();
     });
     expect(screen.getByText('Could not load notifications. Please try again.')).toBeTruthy();
+  });
+
+  it('dismisses a row without also opening it', async () => {
+    const value = ctx({ notifications: [notif('a')] });
+    useNotifications.mockReturnValue(value);
+    await act(async () => {
+      renderScreen();
+    });
+
+    await fireEvent.press(screen.getByTestId('notifications-dismiss-a'));
+    expect(value.dismiss).toHaveBeenCalledWith('a');
+    expect(value.markRead).not.toHaveBeenCalled();
+  });
+
+  it('asks before clearing all, and clears only on confirm', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const value = ctx({ notifications: [notif('a')] });
+    useNotifications.mockReturnValue(value);
+    await act(async () => {
+      renderScreen();
+    });
+
+    await fireEvent.press(screen.getByTestId('notifications-clear-all'));
+    expect(alert).toHaveBeenCalledWith('Clear all notifications?', expect.any(String), expect.any(Array));
+    expect(value.clearAll).not.toHaveBeenCalled();
+
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.text === 'Clear all')?.onPress?.();
+    });
+    expect(value.clearAll).toHaveBeenCalled();
+    alert.mockRestore();
   });
 
   it('reloads on screen focus', async () => {

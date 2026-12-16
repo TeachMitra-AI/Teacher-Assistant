@@ -4238,7 +4238,8 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 
 .notif-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 0.2rem 0.4rem 0.6rem; }
 .notif-panel-title { font-size: 1rem; margin: 0; }
-.notif-mark-all {
+.notif-panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem; }
+.notif-head-action {
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -4250,7 +4251,7 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
   cursor: pointer;
   padding: 0.2rem 0.3rem;
 }
-.notif-mark-all:hover { text-decoration: underline; }
+.notif-head-action:hover { text-decoration: underline; }
 
 .notif-loading { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.6rem 0.4rem; }
 .notif-empty {
@@ -4305,6 +4306,31 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 }
 .notif-row-time { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.1rem; }
 .notif-row-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 999px; background: var(--orange); margin-top: 0.4rem; }
+
+/* The dismiss button sits over the row, not inside it (buttons can't nest). Always visible unless the device can hover. */
+.notif-item { position: relative; }
+.notif-item .notif-row { padding-right: 2.4rem; }
+.notif-dismiss {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.notif-dismiss:hover, .notif-dismiss:focus-visible { background: var(--surface); color: var(--text); }
+@media (hover: hover) {
+  .notif-dismiss { opacity: 0; }
+  .notif-item:hover .notif-dismiss, .notif-item:focus-within .notif-dismiss { opacity: 1; }
+}
 
 .notif-load-more {
   margin: 0.4rem auto 0.2rem;
