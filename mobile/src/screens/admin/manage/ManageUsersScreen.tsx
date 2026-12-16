@@ -13,8 +13,10 @@ import { useManageUsersScreen } from './useManageUsersScreen';
 import type { AdminUser, Role, UserStatus } from '../../../types';
 
 const ROLES: Role[] = ['teacher', 'school_admin', 'resource_person', 'super_admin'];
-const STATUSES: UserStatus[] = ['active', 'pending', 'rejected'];
-const STATUS_LABELS: Record<UserStatus, string> = { active: 'Active', pending: 'Pending', rejected: 'Rejected' };
+const STATUSES: UserStatus[] = ['active', 'pending', 'rejected', 'suspended'];
+const STATUS_LABELS: Record<UserStatus, string> = {
+  active: 'Active', pending: 'Pending', rejected: 'Rejected', suspended: 'Suspended',
+};
 const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
 function formatDate(iso: string | null | undefined): string {

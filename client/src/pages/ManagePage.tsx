@@ -27,7 +27,7 @@ import { ROLE_LABELS } from '../config';
 import type { AdminSchool, AdminUser, Role, UserStatus } from '../types';
 
 const ROLES: Role[] = ['teacher', 'school_admin', 'resource_person', 'super_admin'];
-const STATUSES: UserStatus[] = ['active', 'pending', 'rejected'];
+const STATUSES: UserStatus[] = ['active', 'pending', 'rejected', 'suspended'];
 
 const LAST_LOGIN_OPTIONS: [LastLoginFilter, string][] = [
   ['24h', 'Last 24 hours'],

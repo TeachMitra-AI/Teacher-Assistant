@@ -258,6 +258,32 @@ describe('admin list pagination', () => {
       expect(res.body.users.map((u) => u.id)).toContain(pendingUser.id);
     });
 
+    test('suspended users are listed under suspended and unfiltered, never under active', async () => {
+      const suspendedUser = await prisma.user.create({
+        data: {
+          schoolId: fx.schoolA.id,
+          name: 'Suspended For Filter',
+          email: 'pgn-suspended-filter@example.com',
+          role: 'teacher',
+          status: 'suspended',
+          passwordHash: 'not-used-by-these-tests',
+        },
+      });
+      const list = (qs) => asSchoolAdminA(request(app).get(`/api/admin/users?limit=100${qs}`));
+
+      const suspended = await list('&status=suspended');
+      expect(suspended.status).toBe(200);
+      for (const u of suspended.body.users) expect(u.status).toBe('suspended');
+      expect(suspended.body.users.map((u) => u.id)).toContain(suspendedUser.id);
+      expect(suspended.body.total).toBe(suspended.body.users.length);
+
+      const active = await list('&status=active');
+      expect(active.body.users.map((u) => u.id)).not.toContain(suspendedUser.id);
+
+      const all = await list('');
+      expect(all.body.users.map((u) => u.id)).toContain(suspendedUser.id);
+    });
+
     test('an unknown role or status value is ignored, not an error', async () => {
       const res = await asSchoolAdminA(
         request(app).get('/api/admin/users?role=wizard&status=banished&limit=100')

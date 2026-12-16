@@ -67,6 +67,20 @@ describe('ManageUsersScreen', () => {
     await waitFor(() => expect(listAdminUsers).toHaveBeenCalledTimes(2));
   });
 
+  it('offers a Suspended status filter and labels suspended users', async () => {
+    mockUser = { role: 'school_admin' };
+    listAdminUsers.mockResolvedValue({ items: [{ ...USER_ROW, status: 'suspended' }], total: 1, page: 1, limit: 25 });
+    await act(async () => { renderScreen(); });
+    await waitFor(() => expect(screen.getByText('Suspended')).toBeTruthy());
+
+    await fireEvent.press(screen.getByLabelText('Status'));
+    await fireEvent.press(screen.getByLabelText('Suspended'));
+
+    await waitFor(() => expect(listAdminUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'suspended', page: 1 })
+    ));
+  });
+
   it('does nothing when the confirmation is cancelled', async () => {
     mockUser = { role: 'super_admin' };
     listAdminUsers.mockResolvedValue({ items: [USER_ROW], total: 1, page: 1, limit: 25 });

@@ -70,7 +70,7 @@ export interface ExamPaperMeta {
 
 // An account's approval state. Every new sign-up — email+password or Google —
 // starts `pending` and can't sign in until a school_admin/super_admin decides.
-export type UserStatus = 'active' | 'pending' | 'rejected';
+export type UserStatus = 'active' | 'pending' | 'rejected' | 'suspended';
 
 export interface User {
   id: string;
