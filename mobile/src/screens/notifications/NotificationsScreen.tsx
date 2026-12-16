@@ -12,8 +12,8 @@
 // only marks it read, matching this phase's own acceptance bar
 // ("list/unread-count/mark-read all work").
 import React, { useEffect } from 'react';
-import { View, FlatList, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
-import { Bell, CheckCheck } from 'lucide-react-native';
+import { View, FlatList, Pressable, ActivityIndicator, StyleSheet, Alert } from 'react-native';
+import { Bell, CheckCheck, Trash2, X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AppStackParamList } from '../../navigation/types';
 import { ThemedText } from '../../components/ThemedText';
@@ -29,7 +29,8 @@ type Props = NativeStackScreenProps<AppStackParamList, 'Notifications'>;
 export function NotificationsScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const {
-    unreadCount, notifications, loadingList, hasMore, error, loadFirstPage, loadMore, markRead, markAllRead,
+    unreadCount, notifications, loadingList, hasMore, error,
+    loadFirstPage, loadMore, markRead, markAllRead, dismiss, clearAll,
   } = useNotifications();
 
   useEffect(() => {
@@ -45,22 +46,42 @@ export function NotificationsScreen({ navigation }: Props) {
     if (!n.read) markRead(n.id);
   }
 
+  function confirmClearAll() {
+    Alert.alert('Clear all notifications?', 'This removes every notification, including older ones not shown here.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear all', style: 'destructive', onPress: clearAll },
+    ]);
+  }
+
   const showInitialLoading = loadingList && notifications.length === 0;
   const showEmpty = !showInitialLoading && notifications.length === 0 && !error;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      {unreadCount > 0 && (
-        <Pressable
-          onPress={() => markAllRead()}
-          style={styles.markAllRow}
-          accessibilityRole="button"
-          testID="notifications-mark-all"
-        >
-          <CheckCheck size={14} color={colors.orange} />
-          <ThemedText style={{ color: colors.orange, fontWeight: '600' }}>Mark all read</ThemedText>
-        </Pressable>
-      )}
+      <View style={styles.headActions}>
+        {unreadCount > 0 && (
+          <Pressable
+            onPress={() => markAllRead()}
+            style={styles.headAction}
+            accessibilityRole="button"
+            testID="notifications-mark-all"
+          >
+            <CheckCheck size={14} color={colors.orange} />
+            <ThemedText style={{ color: colors.orange, fontWeight: '600' }}>Mark all read</ThemedText>
+          </Pressable>
+        )}
+        {notifications.length > 0 && (
+          <Pressable
+            onPress={confirmClearAll}
+            style={styles.headAction}
+            accessibilityRole="button"
+            testID="notifications-clear-all"
+          >
+            <Trash2 size={14} color={colors.orange} />
+            <ThemedText style={{ color: colors.orange, fontWeight: '600' }}>Clear all</ThemedText>
+          </Pressable>
+        )}
+      </View>
 
       {!!error && (
         <View style={[styles.errorBanner, { backgroundColor: colors.surface2, borderColor: colors.border }]}>
@@ -99,22 +120,34 @@ export function NotificationsScreen({ navigation }: Props) {
               // .notif-row: flat, no border/shadow, unread = orange-soft
               // background (not a border), circular icon well
               // (UI_REFINED.md §14) — a plain Pressable/View, not Card.
-              <Pressable
-                onPress={() => handleRowPress(item)}
-                accessibilityRole="button"
-                accessibilityLabel={item.read ? item.title : `${item.title}, unread`}
-                style={[styles.row, !item.read && { backgroundColor: colors.orangeSoft }]}
-              >
-                <View style={[styles.rowIcon, { backgroundColor: colors.surface2 }]}>
-                  <Icon size={16} color={colors.orange} />
-                </View>
-                <View style={styles.rowBody}>
-                  <ThemedText style={styles.rowTitle}>{item.title}</ThemedText>
-                  <ThemedText variant="muted" numberOfLines={2} style={styles.rowMessage}>{item.message}</ThemedText>
-                  <ThemedText variant="muted" style={styles.rowTime}>{formatTimestamp(item.createdAt)}</ThemedText>
-                </View>
-                {!item.read && <View style={[styles.dot, { backgroundColor: colors.orange }]} />}
-              </Pressable>
+              // The dismiss button is a sibling of the row, so pressing it never counts as opening the row.
+              <View>
+                <Pressable
+                  onPress={() => handleRowPress(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.read ? item.title : `${item.title}, unread`}
+                  style={[styles.row, !item.read && { backgroundColor: colors.orangeSoft }]}
+                >
+                  <View style={[styles.rowIcon, { backgroundColor: colors.surface2 }]}>
+                    <Icon size={16} color={colors.orange} />
+                  </View>
+                  <View style={styles.rowBody}>
+                    <ThemedText style={styles.rowTitle}>{item.title}</ThemedText>
+                    <ThemedText variant="muted" numberOfLines={2} style={styles.rowMessage}>{item.message}</ThemedText>
+                    <ThemedText variant="muted" style={styles.rowTime}>{formatTimestamp(item.createdAt)}</ThemedText>
+                  </View>
+                  {!item.read && <View style={[styles.dot, { backgroundColor: colors.orange }]} />}
+                </Pressable>
+                <Pressable
+                  onPress={() => dismiss(item.id)}
+                  style={styles.dismiss}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Dismiss ${item.title}`}
+                  testID={`notifications-dismiss-${item.id}`}
+                >
+                  <X size={16} color={colors.textMuted} />
+                </Pressable>
+              </View>
             );
           }}
           ListFooterComponent={
@@ -142,9 +175,8 @@ export function NotificationsScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  markAllRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', paddingVertical: spacing.sm, minHeight: 44,
-  },
+  headActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.md },
+  headAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm, minHeight: 44 },
   errorBanner: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, padding: spacing.md, marginBottom: spacing.sm },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingTop: spacing.xxl },
   loadingText: { marginTop: spacing.xs },
@@ -154,7 +186,7 @@ const styles = StyleSheet.create({
   list: { paddingVertical: spacing.sm, gap: 3, paddingBottom: spacing.xxl },
   row: {
     flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm,
-    paddingVertical: spacing.sm, paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm, paddingLeft: spacing.sm, paddingRight: 44,
     borderRadius: radius.sm, minHeight: 56,
   },
   rowIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
@@ -162,6 +194,7 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '600' },
   rowMessage: { fontSize: 13 },
   rowTime: { fontSize: 11, marginTop: 2 },
+  dismiss: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
   loadMore: { alignItems: 'center', paddingVertical: spacing.md, minHeight: 44, justifyContent: 'center' },
 });

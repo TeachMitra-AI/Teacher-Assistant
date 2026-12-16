@@ -27,11 +27,19 @@ import { Platform } from 'react-native';
 import { connectNotificationSocket } from '../lib/socket';
 import {
   listNotifications, getUnreadCount, markNotificationRead, markAllNotificationsRead, mergeNewNotification,
-  registerDeviceToken,
+  registerDeviceToken, dismissNotification, clearAllNotifications, appendNotifications,
 } from '../api/notifications';
 import { registerForPushAsync } from '../lib/push';
 import { NOTIFICATIONS_ENABLED, MOBILE_PUSH_ENABLED } from '../config';
 import type { AppNotification } from '../types';
+
+const PAGE_SIZE = 20;
+
+/** Puts rows back after a failed dismiss or clear, without repeating any, in the server's newest-first order. */
+function restoreRows(list: AppNotification[], rows: AppNotification[]): AppNotification[] {
+  return appendNotifications(list, rows)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+}
 
 interface NotificationContextValue {
   unreadCount: number;
@@ -43,6 +51,8 @@ interface NotificationContextValue {
   loadMore: () => void;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  dismiss: (id: string) => void;
+  clearAll: () => void;
 }
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
@@ -59,11 +69,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loadingList, setLoadingList] = useState(false);
-  const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState('');
 
   const socketRef = useRef<Socket | null>(null);
+  // Dismissed this session: a page fetched before the server applied the dismissal must not bring the row back.
+  const dismissedRef = useRef(new Set<string>());
+  // Bumped by clearAll: a list response requested before it must not bring the cleared rows back.
+  const clearCountRef = useRef(0);
 
   const refreshUnreadCount = useCallback(async () => {
     try {
@@ -78,33 +91,38 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const loadFirstPage = useCallback(async () => {
     setLoadingList(true);
     setError('');
+    refreshUnreadCount();
+    const clears = clearCountRef.current;
     try {
-      const result = await listNotifications(1, 20);
-      setNotifications(result.notifications);
-      setPage(1);
+      const result = await listNotifications(1, PAGE_SIZE);
+      if (clears !== clearCountRef.current) return;
+      setNotifications(result.notifications.filter((n) => !dismissedRef.current.has(n.id)));
       setHasMore(result.notifications.length < result.total);
     } catch {
       setError('Could not load notifications. Please try again.');
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [refreshUnreadCount]);
 
   const loadMore = useCallback(async () => {
-    const nextPage = page + 1;
+    // Derived from what is listed, not counted up: dismissals shift the server's pages, so a counter would skip rows.
+    const nextPage = Math.floor(notifications.length / PAGE_SIZE) + 1;
     setLoadingList(true);
     setError('');
+    const clears = clearCountRef.current;
     try {
-      const result = await listNotifications(nextPage, 20);
-      setNotifications((prev) => [...prev, ...result.notifications]);
-      setPage(nextPage);
-      setHasMore(notifications.length + result.notifications.length < result.total);
+      const result = await listNotifications(nextPage, PAGE_SIZE);
+      if (clears !== clearCountRef.current) return;
+      const fetched = result.notifications.filter((n) => !dismissedRef.current.has(n.id));
+      setNotifications((prev) => appendNotifications(prev, fetched));
+      setHasMore(nextPage * PAGE_SIZE < result.total);
     } catch {
       setError('Could not load more notifications. Please try again.');
     } finally {
       setLoadingList(false);
     }
-  }, [page, notifications.length]);
+  }, [notifications.length]);
 
   const markRead = useCallback((id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
@@ -122,6 +140,48 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       setError('Could not mark all as read. Please try again.');
     });
   }, []);
+
+  // loadFirstPage() clears `error` as it starts, so each failure path reloads first and sets its message after.
+  const dismiss = useCallback((id: string) => {
+    const target = notifications.find((n) => n.id === id);
+    if (!target) return;
+    const refill = notifications.length === 1 && hasMore;
+    dismissedRef.current.add(id);
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    if (!target.read) setUnreadCount((c) => Math.max(0, c - 1));
+    // Older rows remain on the server: show the loading state, not "all caught up", until they arrive.
+    if (refill) setLoadingList(true);
+    dismissNotification(id)
+      .then(() => {
+        if (refill) loadFirstPage();
+      })
+      .catch(() => {
+        dismissedRef.current.delete(id);
+        // Put the row back here: the reload below fails too when offline.
+        setNotifications((prev) => restoreRows(prev, [target]));
+        if (!target.read) setUnreadCount((c) => c + 1);
+        loadFirstPage();
+        setError('Could not dismiss the notification. Please try again.');
+      });
+  }, [notifications, hasMore, loadFirstPage]);
+
+  const clearAll = useCallback(() => {
+    const previous = { notifications, hasMore, unreadCount };
+    clearCountRef.current += 1;
+    setNotifications([]);
+    setHasMore(false);
+    setUnreadCount(0);
+    clearAllNotifications()
+      // Something may have arrived while the request was in flight.
+      .then(refreshUnreadCount)
+      .catch(() => {
+        setNotifications((prev) => restoreRows(prev, previous.notifications));
+        setHasMore(previous.hasMore);
+        setUnreadCount((c) => c + previous.unreadCount);
+        loadFirstPage();
+        setError('Could not clear notifications. Please try again.');
+      });
+  }, [notifications, hasMore, unreadCount, loadFirstPage, refreshUnreadCount]);
 
   // Realtime connection lifecycle: one socket per signed-in session, opened
   // when a user is present AND the feature is on, closed on unmount/logout.
@@ -189,8 +249,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [user?.id]);
 
   const value = useMemo(
-    () => ({ unreadCount, notifications, loadingList, hasMore, error, loadFirstPage, loadMore, markRead, markAllRead }),
-    [unreadCount, notifications, loadingList, hasMore, error, loadFirstPage, loadMore, markRead, markAllRead]
+    () => ({
+      unreadCount, notifications, loadingList, hasMore, error,
+      loadFirstPage, loadMore, markRead, markAllRead, dismiss, clearAll,
+    }),
+    [unreadCount, notifications, loadingList, hasMore, error, loadFirstPage, loadMore, markRead, markAllRead, dismiss, clearAll]
   );
 
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;

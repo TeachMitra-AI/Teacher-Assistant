@@ -27,6 +27,21 @@ export async function markAllNotificationsRead(): Promise<number> {
   return data.updated;
 }
 
+export async function dismissNotification(id: string): Promise<void> {
+  await api(`/notifications/${id}`, { method: 'DELETE' });
+}
+
+export async function clearAllNotifications(): Promise<number> {
+  const data = await api<{ dismissed: number }>('/notifications', { method: 'DELETE' });
+  return data.dismissed;
+}
+
+/** Appends a fetched page, skipping ids already listed (after a dismissal, "Load more" re-reads a page that overlaps). */
+export function appendNotifications(list: AppNotification[], more: AppNotification[]): AppNotification[] {
+  const seen = new Set(list.map((n) => n.id));
+  return [...list, ...more.filter((n) => !seen.has(n.id))];
+}
+
 export async function sendNotification(input: SendNotificationInput): Promise<{ recipientCount: number }> {
   return api<{ success: boolean; recipientCount: number }>('/notifications', { method: 'POST', body: input });
 }

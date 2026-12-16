@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeNewNotification } from './notifications';
+import { appendNotifications, mergeNewNotification } from './notifications';
 import type { AppNotification } from '../types';
 
 function makeNotification(overrides: Partial<AppNotification> = {}): AppNotification {
@@ -37,5 +37,13 @@ describe('mergeNewNotification', () => {
     const result = mergeNewNotification([existing], incoming);
     expect(result).toHaveLength(1);
     expect(result[0].title).toBe('New title');
+  });
+});
+
+describe('appendNotifications', () => {
+  it('appends an overlapping page without repeating rows', () => {
+    const list = [makeNotification({ id: 'a' }), makeNotification({ id: 'b' })];
+    const page = [makeNotification({ id: 'b' }), makeNotification({ id: 'c' })];
+    expect(appendNotifications(list, page).map((n) => n.id)).toEqual(['a', 'b', 'c']);
   });
 });

@@ -356,6 +356,17 @@ describe('Classroom Management — fees', () => {
       expect(rows).toHaveLength(1); // still just the one from the previous test
     });
 
+    test('a dismissed reminder is not sent again', async () => {
+      const link = `/classroom?tab=reports&class=${remindClassId}&period=2026-06`;
+      const [sent] = await prisma.notification.findMany({ where: { recipientId: fx.teacherA.id, type: 'reminder', link } });
+      expect((await as(teacherAToken)(request(app).delete(`/api/notifications/${sent.id}`))).status).toBe(200);
+
+      await as(teacherAToken)(request(app).patch(`/api/classroom/students/${remindStudentB}/fees/2026-06`).send({ amount: 150 }));
+
+      const rows = await prisma.notification.findMany({ where: { recipientId: fx.teacherA.id, type: 'reminder', link } });
+      expect(rows.map((r) => r.id)).toEqual([sent.id]);
+    });
+
     test.each([
       ['2026-01', 'January 2026'],
       ['2026-12', 'December 2026'],

@@ -239,6 +239,91 @@ describe('Notification System', () => {
     });
   });
 
+  describe('dismiss / clear all', () => {
+    let ownerId;
+    let ownerToken;
+    let otherId;
+    let otherToken;
+
+    beforeAll(async () => {
+      enableNotifications();
+      const dismissFx = await createFixtures(prisma, 'notifdismiss');
+      ownerId = dismissFx.teacherA.id;
+      otherId = dismissFx.teacherA2.id;
+      ownerToken = await loginAs(app, dismissFx.schoolA, dismissFx.teacherA, dismissFx.PASSWORD);
+      otherToken = await loginAs(app, dismissFx.schoolA, dismissFx.teacherA2, dismissFx.PASSWORD);
+    });
+
+    beforeEach(async () => {
+      enableNotifications();
+      await prisma.notification.deleteMany({ where: { recipientId: { in: [ownerId, otherId] } } });
+      await prisma.notification.createMany({
+        data: [
+          { recipientId: ownerId, type: 'announcement', title: 'Unread', message: 'm' },
+          { recipientId: ownerId, type: 'announcement', title: 'Read', message: 'm', read: true },
+          { recipientId: otherId, type: 'announcement', title: 'Theirs', message: 'm' },
+        ],
+      });
+    });
+
+    const byTitle = (title) => prisma.notification.findFirst({ where: { recipientId: { in: [ownerId, otherId] }, title } });
+    const list = (token) => as(token)(request(app).get('/api/notifications'));
+    const unread = (token) => as(token)(request(app).get('/api/notifications/unread-count'));
+
+    test('both routes require a token', async () => {
+      const row = await byTitle('Unread');
+      expect((await request(app).delete(`/api/notifications/${row.id}`)).status).toBe(401);
+      expect((await request(app).delete('/api/notifications')).status).toBe(401);
+      expect((await byTitle('Unread')).dismissedAt).toBeNull();
+    });
+
+    test('both routes 503 and change nothing with the flag off', async () => {
+      const row = await byTitle('Unread');
+      delete process.env.NOTIFICATIONS_ENABLED;
+      expect((await as(ownerToken)(request(app).delete(`/api/notifications/${row.id}`))).status).toBe(503);
+      expect((await as(ownerToken)(request(app).delete('/api/notifications'))).status).toBe(503);
+      expect((await byTitle('Unread')).dismissedAt).toBeNull();
+    });
+
+    test('dismiss hides the row from the list and unread count but keeps it', async () => {
+      const row = await byTitle('Unread');
+      const res = await as(ownerToken)(request(app).delete(`/api/notifications/${row.id}`));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ id: row.id, dismissed: true });
+
+      const after = await list(ownerToken);
+      expect(after.body.total).toBe(1);
+      expect(after.body.notifications.map((n) => n.title)).toEqual(['Read']);
+      expect((await unread(ownerToken)).body.count).toBe(0);
+      expect((await byTitle('Unread')).dismissedAt).toBeInstanceOf(Date);
+    });
+
+    test('dismissing twice succeeds, and a dismissed row can no longer be marked read', async () => {
+      const row = await byTitle('Unread');
+      await as(ownerToken)(request(app).delete(`/api/notifications/${row.id}`));
+      expect((await as(ownerToken)(request(app).delete(`/api/notifications/${row.id}`))).status).toBe(200);
+      expect((await as(ownerToken)(request(app).patch(`/api/notifications/${row.id}/read`))).status).toBe(404);
+    });
+
+    test("another user's id and an unknown id 404 and change nothing", async () => {
+      const row = await byTitle('Unread');
+      expect((await as(otherToken)(request(app).delete(`/api/notifications/${row.id}`))).status).toBe(404);
+      expect((await as(ownerToken)(request(app).delete('/api/notifications/nope'))).status).toBe(404);
+      expect((await byTitle('Unread')).dismissedAt).toBeNull();
+    });
+
+    test("clear all empties only the caller's inbox", async () => {
+      const res = await as(ownerToken)(request(app).delete('/api/notifications'));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ dismissed: 2 });
+
+      expect((await list(ownerToken)).body).toMatchObject({ notifications: [], total: 0 });
+      expect((await unread(ownerToken)).body.count).toBe(0);
+      expect((await list(otherToken)).body.total).toBe(1);
+      expect((await unread(otherToken)).body.count).toBe(1);
+    });
+  });
+
   describe('input validation', () => {
     beforeAll(enableNotifications);
 

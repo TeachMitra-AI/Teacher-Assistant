@@ -340,6 +340,8 @@ model Notification {
   read        Boolean   @default(false)
   readAt      DateTime?
   createdAt   DateTime  @default(now())
+  // Set when the recipient dismisses it (or clears all). The row is kept but hidden from their list and unread count.
+  dismissedAt DateTime?
   // Soft reference to the sending admin, or null for a system/AI notification. Not a FK, like SystemSetting.updatedById:
   // this row is the durable record, and an admin's account is never blocked from deletion by rows they sent.
   // Denormalized with the name and role so a broadcast needs no join to render "Sent by <name> (<role>)".
