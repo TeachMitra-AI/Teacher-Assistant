@@ -6,6 +6,7 @@ import {
 import TopBar from '../components/TopBar';
 import AdminTabs from '../components/AdminTabs';
 import { api, ApiError } from '../api';
+import { dayTooltipText } from '../lib/dayTooltip';
 import { usePreferences } from '../hooks/usePreferences';
 import type { Analytics } from '../types';
 
@@ -16,6 +17,16 @@ function Kpi({ label, value }: { label: string; value: string | number }) {
     <div className="kpi-card">
       <span className="kpi-value">{value}</span>
       <span className="kpi-label">{label}</span>
+    </div>
+  );
+}
+
+function DayTooltip({ active, payload }: { active?: boolean; payload?: { payload: Analytics['byDay'][number] }[] }) {
+  if (!active || !payload?.length) return null;
+  const { date, count } = payload[0].payload;
+  return (
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)', padding: '8px 10px', fontSize: 13 }}>
+      {dayTooltipText(date, count)}
     </div>
   );
 }
@@ -91,7 +102,7 @@ export default function AdminPage({ preferences }: { preferences: ReturnType<typ
                       <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                       <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                      <Tooltip content={<DayTooltip />} />
                       <Area type="monotone" dataKey="count" stroke="#FF6B35" fill="url(#area)" />
                     </AreaChart>
                   </ResponsiveContainer>
