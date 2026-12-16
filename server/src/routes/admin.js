@@ -11,6 +11,7 @@ const { authRequired, requireRole } = require('../middleware/auth');
 const { disconnectUserSockets } = require('../lib/socketServer');
 const { DEFAULT_REGISTRATION_SCHOOL_CODE } = require('../lib/defaultSchool');
 const { isUniqueConstraintError, isRecordNotFoundError } = require('../lib/prismaErrors');
+const { istDateString } = require('../lib/teacherAttendance');
 
 const router = express.Router();
 
@@ -104,6 +105,25 @@ function subjectBreakdown(rows) {
   return named;
 }
 
+// One entry per IST day from the first question to today, so days with no questions plot as 0.
+function dailyCounts(rows) {
+  if (!rows.length) return [];
+  const counts = new Map();
+  for (const row of rows) {
+    const day = istDateString(row.createdAt);
+    counts.set(day, (counts.get(day) || 0) + 1);
+  }
+
+  const first = [...counts.keys()].sort()[0];
+  const today = istDateString(new Date());
+  const days = [];
+  for (let time = Date.parse(first); ; time += DAY_MS) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    if (date > today) return days;
+    days.push({ date, count: counts.get(date) || 0 });
+  }
+}
+
 // GET /api/admin/analytics — aggregate usage for the caller's scope.
 router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler(async (req, res) => {
   const scope = await schoolScope(req.user);
@@ -112,9 +132,9 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   const [subjectRows, totalTeachers, activeTeachers, helpful, notHelpful, recent] = await Promise.all([
-    // Every question in scope, with no cap: these rows are both "Total questions" and the "By subject" chart, so the two
-    // always agree.
-    prisma.query.findMany({ where, select: { context: true } }),
+    // Every question in scope, with no cap: these rows are "Total questions", "By subject" and "Questions over time", so
+    // the three always agree.
+    prisma.query.findMany({ where, select: { context: true, createdAt: true } }),
     prisma.user.count({ where: { role: 'teacher', ...(scope ? { schoolId: { in: scope } } : {}) } }),
     // Active teachers = teachers who signed in or renewed a session in the last 30 days: the lastLogin the Manage page shows.
     prisma.user.count({ where: { role: 'teacher', lastLogin: { gte: since30 }, ...where } }),
@@ -122,7 +142,7 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
     prisma.feedback.count({ where: { rating: 'not_helpful', query: where.schoolId ? { schoolId: where.schoolId } : {} } }),
     prisma.query.findMany({
       where,
-      select: { context: true, language: true, queryText: true, createdAt: true },
+      select: { context: true, language: true, queryText: true },
       orderBy: { createdAt: 'desc' },
       take: 5000,
     }),
@@ -130,16 +150,12 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
 
   const byIssueType = {};
   const byLanguage = {};
-  const byDay = {};
   const questionCounts = {};
 
   for (const q of recent) {
     const ctx = parseContext(q.context);
     if (ctx.issueType) byIssueType[ctx.issueType] = (byIssueType[ctx.issueType] || 0) + 1;
     byLanguage[q.language] = (byLanguage[q.language] || 0) + 1;
-
-    const day = q.createdAt.toISOString().slice(0, 10);
-    byDay[day] = (byDay[day] || 0) + 1;
 
     const key = q.queryText.trim().toLowerCase().slice(0, 120);
     if (key) questionCounts[key] = (questionCounts[key] || 0) + 1;
@@ -164,9 +180,7 @@ router.get('/analytics', authRequired, requireRole(...ADMIN_ROLES), asyncHandler
     bySubject: subjectBreakdown(subjectRows),
     byIssueType: toSortedArray(byIssueType),
     byLanguage: toSortedArray(byLanguage),
-    byDay: Object.entries(byDay)
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, count]) => ({ date, count })),
+    byDay: dailyCounts(subjectRows),
     topQuestions,
   });
 }));

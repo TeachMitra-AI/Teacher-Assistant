@@ -218,3 +218,83 @@ describe('GET /api/admin/analytics bySubject', () => {
     expect(bySubject).toEqual([]);
   });
 });
+
+describe('GET /api/admin/analytics byDay', () => {
+  let fx;
+  let adminAToken;
+
+  const ask = (createdAt, user = fx.teacherA) =>
+    prisma.query.create({
+      data: {
+        userId: user.id,
+        schoolId: user.schoolId,
+        queryText: 'daily chart test query',
+        language: 'en',
+        responseText: 'Sample response',
+        createdAt: new Date(createdAt),
+      },
+    });
+
+  const analytics = async () => {
+    const res = await request(app).get('/api/admin/analytics').set('Authorization', `Bearer ${adminAToken}`);
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+
+  // IST is UTC+5:30 with no daylight saving.
+  const istToday = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    fx = await createFixtures(prisma, 'days');
+    adminAToken = await loginAs(app, fx.schoolA, fx.schoolAdminA, PASSWORD);
+  });
+
+  beforeEach(async () => {
+    await prisma.query.deleteMany({ where: { schoolId: fx.schoolA.id } });
+  });
+
+  test('every day from the first question to today is listed, with 0 for quiet days', async () => {
+    await ask('2025-02-27T06:00:00Z');
+    await ask('2025-02-27T07:00:00Z');
+    await ask('2025-03-02T06:00:00Z');
+
+    const { totals, byDay } = await analytics();
+    expect(byDay.slice(0, 5)).toEqual([
+      { date: '2025-02-27', count: 2 },
+      { date: '2025-02-28', count: 0 },
+      { date: '2025-03-01', count: 0 },
+      { date: '2025-03-02', count: 1 },
+      { date: '2025-03-03', count: 0 },
+    ]);
+    expect(byDay.at(-1)).toEqual({ date: istToday(), count: 0 });
+    expect(byDay.every((d, i) => i === 0 || Date.parse(d.date) - Date.parse(byDay[i - 1].date) === DAY_MS)).toBe(true);
+    expect(byDay.reduce((total, d) => total + d.count, 0)).toBe(totals.queries);
+  });
+
+  test('days are split at IST midnight, not UTC midnight', async () => {
+    await ask('2025-12-31T18:29:59Z'); // 23:59:59 IST on 31 December
+    await ask('2025-12-31T18:30:00Z'); // 00:00 IST on 1 January
+
+    expect((await analytics()).byDay.slice(0, 2)).toEqual([
+      { date: '2025-12-31', count: 1 },
+      { date: '2026-01-01', count: 1 },
+    ]);
+  });
+
+  test('a first question asked today gives a single day', async () => {
+    await ask(Date.now());
+
+    expect((await analytics()).byDay).toEqual([{ date: istToday(), count: 1 }]);
+  });
+
+  test("another school's questions neither add to the counts nor move the start", async () => {
+    await ask('2025-01-01T06:00:00Z', fx.teacherB);
+    await ask(Date.now());
+
+    expect((await analytics()).byDay).toEqual([{ date: istToday(), count: 1 }]);
+  });
+
+  test('a scope with no questions has no days', async () => {
+    expect((await analytics()).byDay).toEqual([]);
+  });
+});
