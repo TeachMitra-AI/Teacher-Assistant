@@ -61,8 +61,27 @@ function ticketDto(t) {
     updatedAt: t.updatedAt,
     user: t.user ? { id: t.user.id, name: t.user.name, email: t.user.email, role: t.user.role } : null,
     school: t.school ? { id: t.school.id, name: t.school.name, code: t.school.code } : null,
+    // A cheap relation count, never the blobs: the queries below select only `_count`, so listing and viewing a
+    // ticket never pulls any screenshot's bytes into Node memory.
+    screenshotCount: t._count.screenshots,
   };
 }
+
+// Shared base for GET /tickets and GET /tickets/:id so both select exactly the scalar columns they need — in
+// particular a screenshots `_count`, never the rows themselves, since a plain `include` would otherwise return
+// every blob on every row. The detail route adds `context` and `notes` on top of this (the list view uses neither).
+const TICKET_SELECT = {
+  id: true,
+  type: true,
+  category: true,
+  description: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  _count: { select: { screenshots: true } },
+  user: { select: { id: true, name: true, email: true, role: true } },
+  school: { select: { id: true, name: true, code: true } },
+};
 
 function safeParseContext(json) {
   try {
@@ -116,10 +135,7 @@ router.get('/tickets', authRequired, requireRole('super_admin'), asyncHandler(as
       orderBy: NEWEST_FIRST,
       skip,
       take: limit,
-      include: {
-        user: { select: { id: true, name: true, email: true, role: true } },
-        school: { select: { id: true, name: true, code: true } },
-      },
+      select: TICKET_SELECT,
     }),
   ]);
 
@@ -146,9 +162,9 @@ router.get('/tickets/stats', authRequired, requireRole('super_admin'), asyncHand
 router.get('/tickets/:id', authRequired, requireRole('super_admin'), asyncHandler(async (req, res) => {
   const ticket = await prisma.supportTicket.findUnique({
     where: { id: req.params.id },
-    include: {
-      user: { select: { id: true, name: true, email: true, role: true } },
-      school: { select: { id: true, name: true, code: true } },
+    select: {
+      ...TICKET_SELECT,
+      context: true,
       notes: {
         orderBy: { createdAt: 'asc' },
         include: { author: { select: { id: true, name: true, email: true } } },
@@ -164,6 +180,40 @@ router.get('/tickets/:id', authRequired, requireRole('super_admin'), asyncHandle
       notes: ticket.notes.map((n) => ({ id: n.id, body: n.body, createdAt: n.createdAt, author: n.author })),
     },
   });
+}));
+
+// GET /api/admin/support/tickets/:id/screenshots — metadata only (never the bytes) for every screenshot on a
+// ticket, oldest-first (attach order) — same `createdAt, id` ordering SupportNote already uses. 404 if the ticket
+// doesn't exist; an empty array is a valid result for a ticket with none.
+router.get('/tickets/:id/screenshots', authRequired, requireRole('super_admin'), asyncHandler(async (req, res) => {
+  const ticket = await prisma.supportTicket.findUnique({ where: { id: req.params.id }, select: { id: true } });
+  if (!ticket) return res.status(404).json({ error: 'Ticket not found.' });
+
+  const screenshots = await prisma.supportTicketScreenshot.findMany({
+    where: { ticketId: req.params.id },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, mimeType: true, sizeBytes: true, createdAt: true },
+  });
+  res.json({ screenshots });
+}));
+
+// GET /api/admin/support/tickets/:id/screenshots/:screenshotId — the raw bytes for one screenshot. Not public,
+// unlike GET /users/:userId/avatar: the client fetches this through the existing authenticated apiDownload()
+// helper, not a bare <img src>, so no Cross-Origin-Resource-Policy override is needed here. The screenshot's own
+// ticketId must match the :id in the URL, so one admin can't fetch a screenshot by guessing an id against the
+// wrong ticket — both a missing screenshot and a ticket/screenshot mismatch 404 the same way.
+router.get('/tickets/:id/screenshots/:screenshotId', authRequired, requireRole('super_admin'), asyncHandler(async (req, res) => {
+  const screenshot = await prisma.supportTicketScreenshot.findUnique({
+    where: { id: req.params.screenshotId },
+    select: { ticketId: true, data: true, mimeType: true },
+  });
+  if (!screenshot || screenshot.ticketId !== req.params.id) {
+    return res.status(404).json({ error: 'Screenshot not found.' });
+  }
+  // Prisma's SQLite Bytes come back as a Uint8Array, not a Buffer (see routes/avatar.js's identical GET route).
+  res.setHeader('Content-Type', screenshot.mimeType);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(Buffer.from(screenshot.data));
 }));
 
 const statusSchema = z.object({ status: z.enum(STATUSES) });

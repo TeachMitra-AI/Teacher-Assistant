@@ -1,9 +1,10 @@
 // Typed client for the Admin Support Inbox: thin wrappers over api(), like lib/admin.ts. Listings are paginated server-side
 // and role enforcement (super_admin only) is server-side too.
-import { api } from '../api';
+import { api, apiDownload } from '../api';
 import type { Paged } from './admin';
 import type {
-  SupportNote, SupportTicketDetail, SupportTicketStats, SupportTicketStatus, SupportTicketSummary, SupportTicketType,
+  SupportNote, SupportTicketDetail, SupportTicketScreenshotMeta, SupportTicketStats, SupportTicketStatus,
+  SupportTicketSummary, SupportTicketType,
 } from '../types';
 
 export interface SupportTicketQuery {
@@ -70,4 +71,20 @@ export async function updateSupportTicketStatus(id: string, status: SupportTicke
 export async function addSupportTicketNote(id: string, body: string): Promise<SupportNote> {
   const data = await api<{ note: SupportNote }>(`/admin/support/tickets/${id}/notes`, { method: 'POST', body: { body } });
   return data.note;
+}
+
+/** Metadata (never the bytes) for every screenshot on a ticket, oldest-first. */
+export async function listSupportTicketScreenshots(ticketId: string): Promise<SupportTicketScreenshotMeta[]> {
+  const data = await api<{ screenshots: SupportTicketScreenshotMeta[] }>(`/admin/support/tickets/${ticketId}/screenshots`);
+  return data.screenshots;
+}
+
+/**
+ * Fetches one screenshot's bytes through the existing authenticated apiDownload() helper (not a bare <img src>,
+ * which would send no Authorization header) and returns an object URL for it. The caller owns and must revoke the
+ * URL.
+ */
+export async function getSupportTicketScreenshotUrl(ticketId: string, screenshotId: string): Promise<string> {
+  const { blob } = await apiDownload(`/admin/support/tickets/${ticketId}/screenshots/${screenshotId}`);
+  return URL.createObjectURL(blob);
 }

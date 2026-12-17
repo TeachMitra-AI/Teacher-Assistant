@@ -369,6 +369,17 @@ export interface SupportTicketSummary {
   updatedAt: string;
   user: SupportTicketUser | null;
   school: SupportTicketSchool | null;
+  // Count only, never the bytes — fetch GET /api/admin/support/tickets/:id/screenshots to list them, and
+  // GET .../screenshots/:screenshotId to view one.
+  screenshotCount: number;
+}
+
+// One entry from GET /api/admin/support/tickets/:id/screenshots — metadata only, never the bytes.
+export interface SupportTicketScreenshotMeta {
+  id: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
 }
 
 export interface SupportNote {

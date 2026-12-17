@@ -39,6 +39,18 @@ export async function createSupportTicket(input: CreateSupportTicketInput): Prom
   return { id: data.id, status: data.status };
 }
 
+/**
+ * Attaches up to 10 screenshots to an already-created bug report, in one call. A separate call from
+ * createSupportTicket, same split as useProfilePicture.ts's avatar upload being its own POST: the ticket always
+ * exists before a screenshot can be attached to it. Callers should treat a failure here as non-fatal — the ticket
+ * itself was already filed.
+ */
+export async function uploadSupportTicketScreenshots(ticketId: string, screenshots: (Blob | File)[]): Promise<void> {
+  const form = new FormData();
+  screenshots.forEach((screenshot, i) => form.append('screenshots', screenshot, `screenshot${i}.jpg`));
+  await api(`/support/tickets/${ticketId}/screenshot`, { method: 'POST', body: form });
+}
+
 /** Builds the auto-captured context. `extra` folds in call-site fields (Coach turn grade/subject/classroomType, a failed request's requestId). */
 export function captureAutoContext(
   theme: 'light' | 'dark',

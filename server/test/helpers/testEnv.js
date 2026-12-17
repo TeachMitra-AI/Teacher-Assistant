@@ -31,6 +31,9 @@ const TEST_ENV = {
   // Same reasoning for the attachment bucket, which also covers POST /resources/generate-from-source: a .env holding the
   // production-sized value (20) would run out partway through a file.
   ATTACHMENT_RATE_LIMIT_MAX_REQUESTS: '1000',
+  // Same reasoning: support.test.js's screenshot-upload tests (each posting a ticket plus a file) exceed .env's
+  // production-sized default (20) partway through the file.
+  SUPPORT_RATE_LIMIT_MAX_REQUESTS: '1000',
   // Same reasoning: classroom.attendance.test.js exercises bulk-mark and
   // export endpoints many times through the shared app.
   CLASSROOM_MANAGEMENT_RATE_LIMIT_MAX_REQUESTS: '5000',

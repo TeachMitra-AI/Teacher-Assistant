@@ -11,9 +11,10 @@
 // back gesture/button always leaves the screen entirely, standard for this
 // app's other pushed screens.
 import React, { useLayoutEffect, useState } from 'react';
-import { View, Pressable, ScrollView, Linking, StyleSheet } from 'react-native';
+import { View, Pressable, Image, ScrollView, Linking, StyleSheet } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Bug, MessageCircle, Lightbulb, Send, ArrowLeft } from 'lucide-react-native';
+import { Bug, MessageCircle, Lightbulb, Send, ArrowLeft, Paperclip, X } from 'lucide-react-native';
 import { ThemedText } from '../components/ThemedText';
 import { TextField } from '../components/TextField';
 import { Button } from '../components/Button';
@@ -22,12 +23,18 @@ import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../auth/AuthContext';
 import { spacing, radius } from '../theme/tokens';
 import { ApiError } from '../api/client';
-import { createSupportTicket, captureAutoContext } from '../api/support';
-import { BUG_CATEGORIES, FEEDBACK_CATEGORIES, MAX_SUPPORT_DESCRIPTION_LENGTH, SUPPORT_WHATSAPP_NUMBER } from '../config';
+import { createSupportTicket, captureAutoContext, uploadSupportTicketScreenshots } from '../api/support';
+import {
+  BUG_CATEGORIES, FEEDBACK_CATEGORIES, MAX_SUPPORT_DESCRIPTION_LENGTH, SUPPORT_WHATSAPP_NUMBER,
+  SCREENSHOT_ACCEPTED_MIME_TYPES, SCREENSHOT_MAX_RAW_SIZE_MB, MAX_SCREENSHOTS_COUNT,
+} from '../config';
 import type { AppStackParamList } from '../navigation/types';
 
 type HelpView = 'menu' | 'bug' | 'feedback' | 'contact' | 'contact-message' | 'success';
-interface SuccessInfo { type: 'bug' | 'feedback'; id?: string }
+// screenshotFailed: the ticket itself was still created — there's no toast-equivalent on mobile (see
+// useAdminSupportTicketScreen.ts's comment on the same gap), so a non-blocking screenshot-upload failure is
+// surfaced as an inline note on the success view instead, rather than failing the whole submission.
+interface SuccessInfo { type: 'bug' | 'feedback'; id?: string; screenshotFailed?: boolean }
 
 type Props = NativeStackScreenProps<AppStackParamList, 'HelpSupport'>;
 
@@ -79,7 +86,7 @@ export function HelpSupportScreen({ navigation }: Props) {
       {view === 'menu' && <MenuView onPick={setView} />}
       {view === 'bug' && (
         <BugView
-          onSuccess={(id) => handleSuccess({ type: 'bug', id })}
+          onSuccess={(id, screenshotFailed) => handleSuccess({ type: 'bug', id, screenshotFailed })}
           language={user?.preferences.defaultLanguage}
           theme={theme}
         />
@@ -140,12 +147,111 @@ function OptionRow({ icon: Icon, title, desc, onPress }: { icon: typeof Bug; tit
 
 // ---- Report a Bug -----------------------------------------------------------
 
-function BugView({ onSuccess, language, theme }: { onSuccess: (id: string) => void; language?: string; theme: 'light' | 'dark' }) {
+// Same fallback as useProfilePicture.ts's private mimeTypeFor: a picked library asset doesn't always report a
+// mimeType, so the extension is the fallback guess. A quick client-side check only — the server re-validates by
+// magic bytes regardless.
+function mimeTypeFor(uri: string, declared?: string | null): string {
+  if (declared) return declared;
+  const ext = uri.split('.').pop()?.toLowerCase();
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+interface SelectedScreenshot {
+  id: string;
+  asset: ImagePicker.ImagePickerAsset;
+}
+
+interface ScreenshotBatchResult {
+  accepted: ImagePicker.ImagePickerAsset[];
+  error: string | null;
+}
+
+/**
+ * Filters newly picked assets against how many are already attached, same "accept what fits, report the rest in
+ * one message" shape as client/src/components/HelpSupport.tsx's validateNewScreenshots (and, on this platform,
+ * lib/attachmentValidation.ts's identical-shaped validateNewAttachments for Coach's own multi-file cap) — no
+ * combined total-size bound here, since only a count cap was asked for.
+ */
+function validateNewScreenshots(existingCount: number, newAssets: ImagePicker.ImagePickerAsset[]): ScreenshotBatchResult {
+  let count = existingCount;
+  const accepted: ImagePicker.ImagePickerAsset[] = [];
+  let invalidCount = 0;
+  let droppedForCount = 0;
+
+  for (const asset of newAssets) {
+    const tooLarge = typeof asset.fileSize === 'number' && asset.fileSize > SCREENSHOT_MAX_RAW_SIZE_MB * 1024 * 1024;
+    const wrongType = !SCREENSHOT_ACCEPTED_MIME_TYPES.includes(mimeTypeFor(asset.uri, asset.mimeType));
+    if (tooLarge || wrongType) {
+      invalidCount += 1;
+      continue;
+    }
+    if (count >= MAX_SCREENSHOTS_COUNT) {
+      droppedForCount += 1;
+      continue;
+    }
+    accepted.push(asset);
+    count += 1;
+  }
+
+  const messages: string[] = [];
+  if (invalidCount > 0) {
+    messages.push(
+      invalidCount === 1
+        ? "1 file wasn't added (unsupported type or too large)."
+        : `${invalidCount} files weren't added (unsupported type or too large).`
+    );
+  }
+  if (droppedForCount > 0) {
+    messages.push(`Only up to ${MAX_SCREENSHOTS_COUNT} screenshots can be attached.`);
+  }
+  return { accepted, error: messages.length > 0 ? messages.join(' ') : null };
+}
+
+function newScreenshotId(): string {
+  return `${Date.now()}-${Math.random()}`;
+}
+
+function BugView({
+  onSuccess, language, theme,
+}: { onSuccess: (id: string, screenshotFailed?: boolean) => void; language?: string; theme: 'light' | 'dark' }) {
   const { colors } = useTheme();
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [screenshots, setScreenshots] = useState<SelectedScreenshot[]>([]);
+  const [screenshotError, setScreenshotError] = useState('');
+
+  async function pickScreenshots() {
+    setScreenshotError('');
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return;
+
+    const remaining = MAX_SCREENSHOTS_COUNT - screenshots.length;
+    if (remaining <= 0) return;
+
+    // No allowsEditing/aspect, unlike the avatar picker: a screenshot must not be force-cropped to a square.
+    // selectionLimit lets the native picker itself enforce the remaining slots within this one pick; a second pick
+    // adding on top of an earlier one is still re-checked by validateNewScreenshots below.
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+    });
+    if (result.canceled || result.assets.length === 0) return;
+
+    const { accepted, error: batchError } = validateNewScreenshots(screenshots.length, result.assets);
+    setScreenshotError(batchError ?? '');
+    if (accepted.length === 0) return;
+    setScreenshots((prev) => [...prev, ...accepted.map((asset) => ({ id: newScreenshotId(), asset }))]);
+  }
+
+  function removeScreenshot(id: string) {
+    setScreenshots((prev) => prev.filter((s) => s.id !== id));
+  }
 
   async function handleSubmit() {
     if (!category || description.trim().length === 0) return;
@@ -158,7 +264,15 @@ function BugView({ onSuccess, language, theme }: { onSuccess: (id: string) => vo
         description: description.trim(),
         context: captureAutoContext(theme, language),
       });
-      onSuccess(ticket.id);
+      let screenshotFailed = false;
+      if (screenshots.length > 0) {
+        try {
+          await uploadSupportTicketScreenshots(ticket.id, screenshots.map((s) => s.asset.uri));
+        } catch {
+          screenshotFailed = true;
+        }
+      }
+      onSuccess(ticket.id, screenshotFailed);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not send your report. Please try again.');
     } finally {
@@ -178,6 +292,34 @@ function BugView({ onSuccess, language, theme }: { onSuccess: (id: string) => vo
         numberOfLines={4}
         help={`${description.length} / ${MAX_SUPPORT_DESCRIPTION_LENGTH}`}
       />
+
+      <ThemedText variant="muted">Attach screenshots (optional)</ThemedText>
+      {screenshots.length > 0 && (
+        <View style={styles.screenshotGrid}>
+          {screenshots.map((s, i) => (
+            <View key={s.id} style={styles.screenshotThumbWrap}>
+              <Image source={{ uri: s.asset.uri }} style={styles.screenshotPreviewImg} />
+              <Pressable
+                onPress={() => removeScreenshot(s.id)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove screenshot ${i + 1}`}
+                style={[styles.screenshotRemoveBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <X size={14} color={colors.text} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+      {screenshots.length < MAX_SCREENSHOTS_COUNT && (
+        <Pressable onPress={pickScreenshots} style={styles.screenshotAttachRow} accessibilityRole="button" accessibilityLabel="Attach screenshot">
+          <Paperclip size={16} color={colors.orange} />
+          <ThemedText style={{ color: colors.orange }}>Attach screenshot</ThemedText>
+        </Pressable>
+      )}
+      {!!screenshotError && <ThemedText style={{ color: colors.semantic.danger.text }}>{screenshotError}</ThemedText>}
+
       {!!error && <ThemedText style={{ color: colors.semantic.danger.text }}>{error}</ThemedText>}
       <Button
         title="Send report"
@@ -319,6 +461,9 @@ function SuccessView({ info, onDone }: { info: SuccessInfo; onDone: () => void }
         <>
           <ThemedText>Thanks — we&rsquo;ve got it and will look into this.</ThemedText>
           {!!info.id && <ThemedText variant="muted">Reference: #{info.id.slice(-8)}</ThemedText>}
+          {info.screenshotFailed && (
+            <ThemedText variant="muted">The report was sent, but the screenshot could not be attached.</ThemedText>
+          )}
         </>
       ) : (
         <ThemedText>Thanks for letting us know!</ThemedText>
@@ -340,4 +485,12 @@ const styles = StyleSheet.create({
   optionText: { flex: 1, gap: 2 },
   optionTitle: { fontWeight: '600', fontSize: 15 },
   optionDesc: { fontSize: 12, lineHeight: 16 },
+  screenshotAttachRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
+  screenshotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  screenshotThumbWrap: { width: 72, height: 72, position: 'relative' },
+  screenshotPreviewImg: { width: 72, height: 72, borderRadius: radius.sm },
+  screenshotRemoveBtn: {
+    position: 'absolute', top: -8, right: -8, width: 24, height: 24, borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center',
+  },
 });
