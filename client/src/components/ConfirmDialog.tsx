@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleAlert } from 'lucide-react';
 
@@ -22,6 +22,8 @@ export interface ConfirmDialogProps {
   busy?: boolean;
   /** Why the last confirm failed; shown in the dialog, which stays open for a retry. */
   error?: string;
+  /** A word the user must type before the confirm button enables, for actions two clicks shouldn't be enough for. */
+  requireText?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -35,6 +37,7 @@ export default function ConfirmDialog({
   tone = 'default',
   busy = false,
   error,
+  requireText,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -42,6 +45,8 @@ export default function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   // What had focus when it opened, handed back on close so keyboard users keep their place in the table row.
   const returnFocusRef = useRef<Element | null>(null);
+  const [typed, setTyped] = useState('');
+  const awaitingText = requireText !== undefined && typed.trim().toLowerCase() !== requireText.toLowerCase();
 
   useEffect(() => {
     if (!open) return;
@@ -49,6 +54,7 @@ export default function ConfirmDialog({
     // Cancel takes focus, not Confirm: a reflexive Enter should back out of a guarded action.
     cancelRef.current?.focus();
     return () => {
+      setTyped('');
       const previous = returnFocusRef.current;
       if (previous instanceof HTMLElement && document.contains(previous)) previous.focus();
     };
@@ -107,6 +113,20 @@ export default function ConfirmDialog({
             <span>{error}</span>
           </p>
         )}
+        {requireText !== undefined && (
+          <label className="field confirm-type">
+            Type {requireText} to confirm
+            <input
+              type="text"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              disabled={busy}
+            />
+          </label>
+        )}
         <div className="confirm-actions">
           <button type="button" className="btn-text" ref={cancelRef} onClick={onCancel} disabled={busy}>
             {cancelLabel}
@@ -115,7 +135,7 @@ export default function ConfirmDialog({
             type="button"
             className={tone === 'danger' ? 'btn-danger' : 'btn-primary'}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || awaitingText}
           >
             {busy ? 'Working…' : confirmLabel}
           </button>

@@ -202,10 +202,11 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
   }
 
   // Escape closes the sidebar (as a mobile drawer). Skipped while search is open: ChatSearchOverlay closes itself on the same
-  // Escape (useDismissable), and this would also collapse the desktop inline sidebar.
+  // Escape (useDismissable), and this would also collapse the desktop inline sidebar. Also skipped when something closer to
+  // the key has already handled it (preventDefault), such as a confirm dialog or the rename box.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || historySearchOpen) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || historySearchOpen) return;
       setSidebarOpen(false);
     }
     window.addEventListener('keydown', onKey);
@@ -491,8 +492,6 @@ export default function CoachPage({ preferences, classroomMode, onClassroomModeC
 
   async function handleClearHistory() {
     if (history.length === 0) return;
-    const confirmed = window.confirm('Delete your entire question history? This cannot be undone.');
-    if (!confirmed) return;
     const previous = history;
     setHistory([]);
     try {

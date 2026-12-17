@@ -45,8 +45,8 @@ vi.mock('../components/MessageList', () => ({
 }));
 vi.mock('../components/ChatSearchOverlay', () => ({ default: () => null }));
 vi.mock('../components/Sidebar', () => ({
-  default: ({ items, onNewChat, onSelect }: { items: HistoryItem[]; onNewChat: () => void; onSelect: (item: HistoryItem) => void }) => (
-    <div>
+  default: ({ open, items, onNewChat, onSelect }: { open: boolean; items: HistoryItem[]; onNewChat: () => void; onSelect: (item: HistoryItem) => void }) => (
+    <div data-testid="sidebar" data-open={open}>
       <button type="button" onClick={onNewChat}>New chat</button>
       {items.map((item) => <button type="button" key={item.id} onClick={() => onSelect(item)}>{item.query}</button>)}
     </div>
@@ -529,5 +529,27 @@ describe('CoachPage attachment turns are part of the chat thread', () => {
     await user.click(await screen.findByRole('button', { name: 'Saved question' }));
 
     expect(await screen.findByRole('button', { name: 'Retry Saved question' })).toHaveAttribute('data-names', '');
+  });
+});
+
+describe('CoachPage Escape', () => {
+  const sidebarOpen = () => screen.getByTestId('sidebar').getAttribute('data-open');
+
+  test('closes the sidebar when nothing else handled it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(sidebarOpen()).toBe('true');
+    await user.keyboard('{Escape}');
+    expect(sidebarOpen()).toBe('false');
+  });
+
+  test('leaves the sidebar open when a dialog already handled it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const handle = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener('keydown', handle);
+    await user.keyboard('{Escape}');
+    document.removeEventListener('keydown', handle);
+    expect(sidebarOpen()).toBe('true');
   });
 });

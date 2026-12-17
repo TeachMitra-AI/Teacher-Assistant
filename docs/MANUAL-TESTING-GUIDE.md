@@ -437,8 +437,8 @@ are preserved).
 **Expected:** That entry is removed (optimistically) and stays gone after reload.
 
 ### TC-HIST-005 — Clear all history
-**Steps:** Use **Clear all**; confirm the dialog.
-**Expected:** All history entries are removed; the empty state is shown.
+**Steps:** Use **Clear all** and press **Cancel**. Use **Clear all** again, type `DELETE`, then press **Delete all**.
+**Expected:** **Delete all** is disabled until `DELETE` is typed (capitals don't matter); Cancel deletes nothing. After confirming, all history entries are removed and the empty state is shown.
 
 ### TC-HIST-006 — Empty state
 **Preconditions:** A teacher with no history (e.g. a freshly registered account).
