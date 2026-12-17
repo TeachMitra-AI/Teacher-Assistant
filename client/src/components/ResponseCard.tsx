@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, Square, Copy, Check, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { formatResponse } from '../lib/format';
-import { toSpeechText } from '../lib/speechText';
+import { toShareText, toSpeechText } from '../lib/speechText';
 import { isSpeechSupported, speak, stopSpeaking, type SpeechFailure, type SpeechRequest } from '../lib/tts';
 import { useToast } from './Toast';
 import SaveToLibrary from './SaveToLibrary';
@@ -69,20 +69,22 @@ export default function ResponseCard({ query, text, language, context, queryId, 
   async function copy() {
     try {
       // Rich targets (Notes, Docs, email composers) get the same formatting the card shows on screen; a target with no
-      // rich paste (or a browser without the multi-format write API) falls back to the plain Markdown source.
+      // rich paste (or a browser without the multi-format write API) falls back to clean plain text instead of the
+      // raw Markdown source, since that target can't render "**"/"#"/"$" into formatting anyway.
+      const plainText = toShareText(text);
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
         try {
           await navigator.clipboard.write([
             new ClipboardItem({
-              'text/plain': new Blob([text], { type: 'text/plain' }),
+              'text/plain': new Blob([plainText], { type: 'text/plain' }),
               'text/html': new Blob([formatResponse(text)], { type: 'text/html' }),
             }),
           ]);
         } catch {
-          await navigator.clipboard.writeText(text);
+          await navigator.clipboard.writeText(plainText);
         }
       } else {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(plainText);
       }
       setCopied(true);
       // Restart the revert timer instead of stacking one, so repeated clicks keep the Check for a full duration.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toSpeechText } from './speechText';
+import { toShareText, toSpeechText } from './speechText';
 
 describe('toSpeechText: Markdown', () => {
   it('strips heading markers and gives the heading its own sentence', () => {
@@ -265,5 +265,112 @@ describe('toSpeechText: symbols', () => {
     expect(toSpeechText('Why, then? Because (reasons): yes; "quoted" — fine.')).toBe(
       'Why, then? Because (reasons): yes; "quoted" — fine.'
     );
+  });
+});
+
+// toShareText shares its table/list/structure handling with toSpeechText via the same internal pipeline, but keeps
+// math compact and bold/headings native-bold instead of speech's spoken words and stripped-plain text -- see the
+// "math" and "bold and headings" blocks below for those two differences.
+describe('toShareText: structure unchanged from toSpeechText (tables, bullets, numbers)', () => {
+  it('keeps bullets and numbered items their own line, same as toSpeechText', () => {
+    expect(toShareText('- Practice daily\n1. First step')).toBe('Practice daily.\n1. First step.');
+  });
+
+  it('linearizes a pipe table into sentences', () => {
+    const table = '| Teacher Activity | Student Activity |\n|---|---|\n| Shows a chart | Observes |';
+    expect(toShareText(table)).toBe('Teacher Activity: Shows a chart, Student Activity: Observes.');
+  });
+
+  it('returns an empty string for empty or markup-only input', () => {
+    expect(toShareText('')).toBe('');
+    expect(toShareText('---\n>\n')).toBe('');
+  });
+});
+
+describe('toShareText: math stays compact instead of spoken words', () => {
+  it('keeps a plain slash fraction as-is', () => {
+    expect(toShareText('Teaching $1/2 + 1/4$ today.')).toBe('Teaching 1/2 + 1/4 today.');
+  });
+
+  it('turns \\frac into a slash fraction', () => {
+    expect(toShareText('Find $\\frac{3}{4}$.')).toBe('Find 3/4.');
+  });
+
+  it('writes a mixed number as "1 1/4", not "1 and 1 by 4"', () => {
+    expect(toShareText('Add (or $1\\frac{1}{4}$) now.')).toBe('Add (or 1 1/4) now.');
+  });
+
+  it('maps common operators and relations to symbols', () => {
+    expect(toShareText('$2 \\times 3 = 6$')).toBe('2 × 3 = 6');
+    expect(toShareText('$a \\le b$')).toBe('a ≤ b');
+  });
+
+  it('keeps a bare " * " as "×" instead of spelling it out', () => {
+    expect(toShareText('Compute 2 * 3')).toBe('Compute 2 × 3');
+  });
+
+  it('maps \\sqrt, powers, degrees and percent to symbols', () => {
+    expect(toShareText('Use $\\sqrt{16}$.')).toBe('Use √16.');
+    expect(toShareText('Then $x^2$ and $y^3$.')).toBe('Then x² and y³.');
+    expect(toShareText('The angle is $90^\\circ$.')).toBe('The angle is 90°.');
+    expect(toShareText('Gain $20\\%$.')).toBe('Gain 20%.');
+  });
+
+  it('maps a Greek letter to its symbol, reading display math too', () => {
+    expect(toShareText('Area:\n$$A = \\pi r^2$$\nDone.')).toBe('Area:\nA = π r²\nDone.');
+  });
+
+  it('keeps letters and digits from an unknown command but drops the backslash', () => {
+    const out = toShareText('$\\foo{bar} + 1$');
+    expect(out).toBe('foo bar + 1');
+    expect(out).not.toMatch(/[\\${}]/);
+  });
+
+  it('says nothing for a symbol-only segment', () => {
+    expect(toShareText('Before $\\,\\!$ after')).toBe('Before after');
+  });
+
+  it('does not pair two prices into a math segment', () => {
+    expect(toShareText('It costs $5 and $10 each.')).toBe('It costs $5 and $10 each.');
+  });
+});
+
+describe('toShareText: bold and headings use native single-asterisk bold', () => {
+  it('turns inline **bold** into *bold*, not plain text', () => {
+    expect(toShareText('This is **very** important.')).toBe('This is *very* important.');
+  });
+
+  it('makes a plain heading bold', () => {
+    expect(toShareText('## Learning Objectives\nStudents will add.')).toBe('*Learning Objectives*\nStudents will add.');
+  });
+
+  it('does not double-wrap a heading that is already fully bold', () => {
+    expect(toShareText('## **Heading:**')).toBe('*Heading:*');
+  });
+
+  it('does not invert a heading that is only partially bold', () => {
+    expect(toShareText('## Start **middle** end')).toBe('Start *middle* end');
+  });
+
+  it('still strips underscore italics to plain, but leaves single-asterisk emphasis as its own bold-style asterisks', () => {
+    expect(toShareText('This is *important* and _also_ `x`.')).toBe('This is *important* and also x.');
+  });
+});
+
+describe('toShareText: links and URLs', () => {
+  it('keeps a bare URL as-is instead of replacing it with the word link', () => {
+    expect(toShareText('Visit https://example.com/a?b=1.')).toBe('Visit https://example.com/a?b=1.');
+    expect(toShareText('Visit www.example.com now')).toBe('Visit www.example.com now');
+  });
+
+  it('turns a Markdown link into "label (url)", dropping an optional title', () => {
+    expect(toShareText('See [the NCERT page](https://ncert.nic.in/book.html) today.')).toBe(
+      'See the NCERT page (https://ncert.nic.in/book.html) today.'
+    );
+    expect(toShareText('See [the page](https://x.in/a "A title") today.')).toBe('See the page (https://x.in/a) today.');
+  });
+
+  it('keeps image alt text only, same as toSpeechText', () => {
+    expect(toShareText('![A triangle](https://x.in/t.png)')).toBe('A triangle');
   });
 });

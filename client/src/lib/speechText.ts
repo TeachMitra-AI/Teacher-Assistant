@@ -1,8 +1,9 @@
-// Turns an AI Coach response (the raw Markdown/LaTeX string ResponseCard renders through format.ts) into plain text a
-// speech engine can read. Engines vary in what they do with "**", "#", "|" and "\frac", so none of that should reach them.
-// Only the Markdown subset format.ts renders is handled on purpose, plus a few forms the model sometimes emits anyway
-// (italics, links, code), which format.ts shows literally. Indic scripts, Devanagari digits and Roman-script Hinglish pass
-// through untouched: every rule below targets ASCII markup, never letters.
+// Turns an AI Coach response (the raw Markdown/LaTeX string ResponseCard renders through format.ts) into plain text,
+// for a speech engine (toSpeechText) or for sharing to an app like WhatsApp/Telegram that doesn't understand this
+// Markdown/LaTeX (toShareText). Engines and chat apps vary in what they do with "**", "#", "|" and "\frac", so none of
+// that should reach them. Only the Markdown subset format.ts renders is handled on purpose, plus a few forms the model
+// sometimes emits anyway (italics, links, code), which format.ts shows literally. Indic scripts, Devanagari digits and
+// Roman-script Hinglish pass through untouched: every rule below targets ASCII markup, never letters.
 
 // Same delimiters as math.ts, so "costs $5 and $10" is never paired into one bogus segment and a lone "$" is left alone.
 const BLOCK_MATH = /\$\$([\s\S]+?)\$\$/g;
@@ -26,6 +27,20 @@ const MATH_WORDS: Record<string, string> = {
   sin: 'sine', cos: 'cosine', tan: 'tangent', log: 'log', ln: 'natural log',
   to: 'gives', rightarrow: 'gives', Rightarrow: 'implies', sum: 'sum', angle: 'angle', triangle: 'triangle',
   therefore: 'therefore', degree: 'degrees', circ: 'degrees',
+};
+
+// Same LaTeX surface as MATH_WORDS, mapped to compact symbols instead of spoken words — for sharing, where "1/2" or
+// "×" is the natural plain-text form and spelling it out ("1 divided by 2") would look alien next to the rest of the
+// AI-generated text.
+const MATH_SYMBOLS: Record<string, string> = {
+  times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
+  pi: 'π', theta: 'θ', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ',
+  sigma: 'σ', mu: 'μ', lambda: 'λ', omega: 'ω', phi: 'φ',
+  le: '≤', leq: '≤', ge: '≥', geq: '≥',
+  neq: '≠', ne: '≠', approx: '≈', infty: '∞',
+  sin: 'sin', cos: 'cos', tan: 'tan', log: 'log', ln: 'ln',
+  to: '→', rightarrow: '→', Rightarrow: '⇒', sum: '∑', angle: '∠', triangle: '△',
+  therefore: '∴', degree: '°', circ: '°',
 };
 
 // Spoken English for a LaTeX segment. Common notation is mapped to words; anything unknown loses its backslash command and
@@ -79,15 +94,57 @@ function mathToSpeech(src: string): string {
   return HAS_WORD_CHAR.test(s) ? s : '';
 }
 
-// Replaces each math segment with its speech, padding with a space only against a word character on that side, so
-// "Find $x$." doesn't become "Find x ." (a stray space before the stop).
-function spokenMath(text: string, pattern: RegExp): string {
+// Compact symbols for a LaTeX segment, for sharing: "1/2" and "×" instead of "1 divided by 2" and "times". Same
+// notation coverage as mathToSpeech, but nothing is spelled out in English — a symbol stays a symbol.
+function mathToSymbols(src: string): string {
+  let s = src.replace(/\\\\/g, ' ');
+
+  s = s.replace(/(\d+)\s*\\[dt]?frac\s*\{(\d+)\}\s*\{(\d+)\}/g, ' $1 $2/$3 ');
+
+  for (let i = 0; i < 4; i++) {
+    s = s
+      .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, ' $1/$2 ')
+      .replace(/\\sqrt\s*\[3\]\s*\{([^{}]*)\}/g, ' ∛$1 ')
+      .replace(/\\sqrt\s*\{([^{}]*)\}/g, ' √$1 ')
+      .replace(/\\(?:text|mathrm|mathbf|textbf|operatorname)\s*\{([^{}]*)\}/g, ' $1 ');
+  }
+  s = s.replace(/\\sqrt\s*(\w)/g, ' √$1 ');
+
+  s = s
+    .replace(/\^\s*\{?\s*\\circ\s*\}?/g, '°')
+    .replace(/\^\s*\{?\s*2\s*\}?/g, '²')
+    .replace(/\^\s*\{?\s*3\s*\}?/g, '³')
+    .replace(/\^\s*\{([^{}]*)\}/g, '^$1')
+    .replace(/\^\s*(\w)/g, '^$1')
+    .replace(/_\s*\{([^{}]*)\}/g, '_$1')
+    .replace(/_\s*(\w)/g, '_$1');
+
+  s = s
+    .replace(/\\%/g, '%')
+    .replace(/\\([$&#_{}])/g, '$1')
+    .replace(/\\[,;:! ]/g, ' ')
+    .replace(/\\([a-zA-Z]+)/g, (_m, name: string) => MATH_SYMBOLS[name] ?? name);
+
+  s = s
+    .replace(/[{}]/g, ' ')
+    .replace(/−/g, '-')
+    .replace(/\*/g, '×')
+    .replace(/[|~&]/g, ' ');
+
+  s = s.replace(/\s+/g, ' ').trim();
+  // Nothing readable left (pure symbols): say nothing rather than leaving a stray symbol with no context.
+  return HAS_WORD_CHAR.test(s) ? s : '';
+}
+
+// Replaces each math segment with its converted form, padding with a space only against a word character on that
+// side, so "Find $x$." doesn't become "Find x ." (a stray space before the stop).
+function convertMathSegments(text: string, pattern: RegExp, converter: (src: string) => string): string {
   return text.replace(pattern, (_m, src: string, offset: number, whole: string) => {
-    const speech = mathToSpeech(src);
+    const converted = converter(src);
     const before = offset > 0 && /[\p{L}\p{N}]/u.test(whole[offset - 1]) ? ' ' : '';
     const end = offset + _m.length;
     const after = end < whole.length && /[\p{L}\p{N}]/u.test(whole[end]) ? ' ' : '';
-    return `${before}${speech}${after}`;
+    return `${before}${converted}${after}`;
   });
 }
 
@@ -130,7 +187,11 @@ function ensureEnd(line: string): string {
   return !trimmed || ENDS_SENTENCE.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-function lineByLine(text: string): string {
+// keepFormatting: false (speech) strips a heading's "#" and paces it like any other line with ensureEnd. true
+// (share) instead makes the whole heading bold, matching how format.ts renders it on screen — unless the heading
+// already carries its own "**" somewhere (fully or partially bold already), in which case it's left alone so the
+// later bold pass in stripInlineMarkup handles it without nesting.
+function lineByLine(text: string, keepFormatting: boolean): string {
   return text
     .split('\n')
     .map((line) => {
@@ -142,7 +203,11 @@ function lineByLine(text: string): string {
         return ensureEnd(tableCells(line.trim()).filter(Boolean).join(', '));
       }
       let m = line.match(/^\s*#{1,6}\s+(.+)$/);
-      if (m) return ensureEnd(m[1]);
+      if (m) {
+        const content = m[1].trim();
+        if (!keepFormatting) return ensureEnd(content);
+        return content.includes('**') ? content : `**${content}**`;
+      }
       m = line.match(/^\s*>\s?(.*)$/);
       if (m) line = m[1];
       m = line.match(/^\s*[•\-*]\s+(.+)$/);
@@ -157,36 +222,53 @@ function lineByLine(text: string): string {
     .join('\n');
 }
 
-function stripInlineMarkup(text: string): string {
-  return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)\s]+(?:\s+"[^"]*")?\)/g, '$1')
-    // Never read a URL aloud. The final class excludes trailing sentence punctuation so "see https://x.in." keeps its stop.
-    // ASCII only, so a danda or Hindi word that follows the URL isn't swallowed with it.
-    .replace(/\b(?:https?:\/\/|www\.)[^\s\u0080-\uFFFF)\]]*[^\s\u0080-\uFFFF).,;:!?\]]/g, 'link')
+// keepLinks: false (speech) drops a [label](url) link down to its label and reads a bare URL as the word "link", since
+// an engine shouldn't spell one out. keepLinks: true (share) keeps the link usable in the shared text instead: a
+// [label](url) becomes "label (url)", and a bare URL is left as-is.
+// keepFormatting: false (speech) strips "**"/"__" bold to plain, same as italics. true (share) turns it into
+// WhatsApp/Telegram's own single-asterisk bold instead — so the single-asterisk-strip and the final "remove any
+// leftover *" passes are skipped in that mode, since both would undo the bold marker just created; the stray
+// " * " math-leftover fallback becomes "×" instead of "times", matching the compact math symbols used elsewhere.
+function stripInlineMarkup(text: string, keepLinks: boolean, keepFormatting: boolean): string {
+  let result = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
+  result = keepLinks
+    ? result.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, '$1 ($2)')
+    : result
+        .replace(/\[([^\]]+)\]\([^)\s]+(?:\s+"[^"]*")?\)/g, '$1')
+        // Never read a URL aloud. The final class excludes trailing sentence punctuation so "see https://x.in." keeps its stop.
+        // ASCII only, so a danda or Hindi word that follows the URL isn't swallowed with it.
+        .replace(/\b(?:https?:\/\/|www\.)[^\s\u0080-\uFFFF)\]]*[^\s\u0080-\uFFFF).,;:!?\]]/g, 'link');
+  result = result
     .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
     .replace(/`+([^`\n]*)`+/g, '$1')
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/__(.+?)__/g, '$1')
-    .replace(/\*(\S[^*\n]*?)\*/g, '$1')
-    .replace(/(?<!\w)_(\S[^_\n]*?)_(?!\w)/g, '$1')
-    .replace(/ \* /g, ' times ')
-    .replace(/\*+/g, '')
+    .replace(/\*\*(.+?)\*\*/g, keepFormatting ? '*$1*' : '$1')
+    .replace(/__(.+?)__/g, keepFormatting ? '*$1*' : '$1')
+    .replace(/(?<!\w)_(\S[^_\n]*?)_(?!\w)/g, '$1');
+  if (!keepFormatting) {
+    result = result
+      .replace(/\*(\S[^*\n]*?)\*/g, '$1')
+      .replace(/ \* /g, ' times ')
+      .replace(/\*+/g, '');
+  } else {
+    result = result.replace(/ \* /g, ' \u00D7 ');
+  }
+  return result
     // Emoji and their selectors. ZWJ/ZWNJ are real Indic joiners, so a joiner is only dropped when it is stranded.
     .replace(/\p{Extended_Pictographic}|[\uFE0F\u20E3]/gu, '')
     .replace(/(^|\s)[\u200D\u200C]+|[\u200D\u200C]+(?=\s|$)/g, '$1');
 }
 
-export function toSpeechText(markdown: string): string {
+function convert(markdown: string, keepLinks: boolean, keepFormatting: boolean): string {
   let text = markdown.replace(/\r\n?/g, '\n');
 
   // Math first, before any pass that would treat its "_", "*", "|" or "\" as markup.
-  text = spokenMath(text, BLOCK_MATH);
-  text = spokenMath(text, INLINE_MATH);
+  const mathConverter = keepFormatting ? mathToSymbols : mathToSpeech;
+  text = convertMathSegments(text, BLOCK_MATH, mathConverter);
+  text = convertMathSegments(text, INLINE_MATH, mathConverter);
 
   text = text.replace(TABLE, (_m, headerRow: string, bodyRows: string) => tableToSentences(headerRow, bodyRows));
-  text = lineByLine(text);
-  text = stripInlineMarkup(text);
+  text = lineByLine(text, keepFormatting);
+  text = stripInlineMarkup(text, keepLinks, keepFormatting);
 
   // Lines left with no letter or digit (a stray "—", a symbol-only math segment) would only produce noise.
   const lines = text.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim());
@@ -195,4 +277,15 @@ export function toSpeechText(markdown: string): string {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+export function toSpeechText(markdown: string): string {
+  return convert(markdown, false, false);
+}
+
+// Same shared structure as toSpeechText (tables, links, lists), but for sharing to an app (WhatsApp, Telegram) that
+// understands its own lightweight formatting: math stays compact ("1/2", "×") instead of spoken words, and bold /
+// headings become its native single-asterisk bold instead of being stripped to plain text.
+export function toShareText(markdown: string): string {
+  return convert(markdown, true, true);
 }
