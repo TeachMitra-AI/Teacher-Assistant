@@ -39,6 +39,7 @@ const { readStructuredQuestionsFlags, readSourceGenerationFlags } = require('../
 const { requireAttachmentsEnabled, uploadFiles } = require('../attachments/uploadGate');
 const { describeAttachmentSet } = require('../attachments/describeAttachment');
 const { validateAttachmentBatch } = require('../lib/fileValidation');
+const { inspectPdf } = require('../lib/pdfInspection');
 // Per-format wording and purpose; a separate module so the "every format has metadata" assertion runs at boot (lib/assessmentFormats.js).
 const { formatMeta } = require('../lib/assessmentFormats');
 // Notification system hook (docs/notification-system-plan.md): a saved resource fires a system notification from
@@ -1285,7 +1286,9 @@ router.post('/resources/generate', authRequired, asyncHandler(async (req, res) =
  * @returns {Promise<{ok: true, doc: object} | {ok: false, status: number, body: object} | {ok: false, error: Error}>}
  *   `error` is a GeminiService failure for sendAiError; `status`/`body` are this route's own error responses.
  */
-async function runAssessmentGeneration({ gemini, config, prompt, requestId, logTag, attachments, source = false }) {
+async function runAssessmentGeneration({
+  gemini, config, prompt, requestId, logTag, attachments, source = false, unreadableMessage,
+}) {
   const { systemInstruction, userText, responseSchema } = prompt;
   const language = config.language && LANGUAGE_NAMES[config.language] ? config.language : 'en';
 
@@ -1320,7 +1323,7 @@ async function runAssessmentGeneration({ gemini, config, prompt, requestId, logT
           ok: false,
           status: 422,
           body: {
-            error: "We couldn't read these pages clearly. Retake the photo in good light, flat and in focus, and try again.",
+            error: unreadableMessage,
             code: 'SOURCE_UNREADABLE',
             requestId,
           },
@@ -1410,6 +1413,70 @@ const SOURCE_AI_ERROR_MESSAGES = {
   upstreamUnavailableMessage: 'Failed to read the pages. Please try again.',
 };
 
+const PDF_REJECTIONS = {
+  password: {
+    code: 'PDF_PASSWORD_PROTECTED',
+    error: 'This PDF is password-protected. Please remove the password and upload it again.',
+  },
+  damaged: {
+    code: 'PDF_DAMAGED',
+    error: 'This PDF appears to be damaged or incomplete. Try downloading or exporting it again, then upload the new copy.',
+  },
+  blank: {
+    code: 'PDF_BLANK',
+    error: "We couldn't find any text or images in this PDF. Please check it's the right file.",
+  },
+  unreadable: {
+    code: 'PDF_UNREADABLE',
+    error: "We couldn't read this PDF. Please try a different file.",
+  },
+};
+
+const PHOTOS_UNREADABLE_MESSAGE = "We couldn't read these pages clearly. Retake the photo in good light, flat and in focus, and try again.";
+
+// multer reads a multipart filename as latin1, though browsers send UTF-8.
+function uploadedName(originalname) {
+  const decoded = [...originalname].some((char) => char.charCodeAt(0) > 255);
+  return decoded ? originalname : Buffer.from(originalname, 'latin1').toString('utf8');
+}
+
+/**
+ * Inspects each uploaded PDF before anything is spent. The first unusable one rejects the whole request, named when
+ * there are several files. Otherwise returns the wording for the model's "couldn't read this" verdict, which only
+ * suggests retaking a photo when every file is one.
+ */
+async function checkSourcePdfs(files, mimeTypes, maxPages) {
+  let pdfCount = 0;
+  let hasText = false;
+  for (const [i, file] of files.entries()) {
+    if (mimeTypes[i] !== 'application/pdf') continue;
+    pdfCount += 1;
+    const result = await inspectPdf(file.buffer, { maxPages });
+    if (result.status !== 'ok') {
+      const { code, error } = PDF_REJECTIONS[result.status];
+      const name = files.length > 1 ? `"${uploadedName(file.originalname)}": ` : '';
+      return { rejection: { code, error: `${name}${error}` } };
+    }
+    hasText = hasText || result.hasText;
+  }
+
+  let unreadableMessage = PHOTOS_UNREADABLE_MESSAGE;
+  if (pdfCount > 0 && pdfCount < files.length) {
+    unreadableMessage = "We couldn't read these files clearly. Please check they're the right pages and try clearer copies.";
+  } else if (pdfCount > 0) {
+    unreadableMessage = hasText
+      ? "We couldn't use this PDF. Please check it's the right file."
+      : "We couldn't read the text in this scanned PDF. Try a clearer scan.";
+  }
+  return { hasPdf: pdfCount > 0, unreadableMessage };
+}
+
+// A 400 from the model for a PDF that parsed here will fail the same way again, so don't suggest retrying.
+function sourceAiErrorMessages(error, hasPdf) {
+  if (!hasPdf || error?.status !== 400) return SOURCE_AI_ERROR_MESSAGES;
+  return { ...SOURCE_AI_ERROR_MESSAGES, upstreamUnavailableMessage: PDF_REJECTIONS.unreadable.error };
+}
+
 // Runs after requireAttachmentsEnabled, before multer: textbook-page routes take fewer files and pages than Coach.
 function capSourceAttachmentFlags(req, res, next) {
   req.attachmentFlags = {
@@ -1479,6 +1546,9 @@ router.post(
     if (!validation.ok) {
       return res.status(400).json({ error: validation.message, code: validation.code, requestId });
     }
+    const mimeTypes = validation.files.map((f) => f.mimeType);
+    const pdfs = await checkSourcePdfs(files, mimeTypes, flags.maxPdfPages);
+    if (pdfs.rejection) return res.status(400).json({ ...pdfs.rejection, requestId });
 
     // Consumed only after every check above, so a rejected file or request never costs the teacher a unit.
     const budget = req.app.locals.attachmentBudget;
@@ -1490,7 +1560,6 @@ router.post(
       });
     }
 
-    const mimeTypes = validation.files.map((f) => f.mimeType);
     const attachments = files.map((file, i) => ({ mimeType: mimeTypes[i], data: file.buffer.toString('base64') }));
     const outcome = await runAssessmentGeneration({
       gemini,
@@ -1500,6 +1569,7 @@ router.post(
       logTag: '[resources.generateFromSource]',
       attachments,
       source: true,
+      unreadableMessage: pdfs.unreadableMessage,
     });
 
     console.log('[resources.generateFromSource] completed', {
@@ -1510,7 +1580,7 @@ router.post(
       status: outcome.status,
       code: outcome.error?.code,
     });
-    return sendAssessmentOutcome(res, outcome, config, requestId, SOURCE_AI_ERROR_MESSAGES);
+    return sendAssessmentOutcome(res, outcome, config, requestId, sourceAiErrorMessages(outcome.error, pdfs.hasPdf));
   })
 );
 
@@ -1826,7 +1896,7 @@ const slidesFailure = (status, code, error, requestId) => ({ ok: false, status, 
  *   | {ok: false, status: number, code: string, body: object} | {ok: false, error: Error}>}
  */
 async function runSlidesGeneration({
-  gemini, prompt, language, length, meta, attachments, pages = false, requestId, signal, stats, logTag,
+  gemini, prompt, language, length, meta, attachments, pages = false, unreadableMessage, requestId, signal, stats, logTag,
 }) {
   const { systemInstruction, userText, responseSchema } = prompt;
   // Decision A (2026-11-11): one regeneration when a deck fails validation (e.g. a bullet over the accepted length,
@@ -1862,12 +1932,7 @@ async function runSlidesGeneration({
     if (pages && raw && typeof raw === 'object') {
       if (raw.sourceReadable === false) {
         console.warn(`${logTag} source pages were not readable`, { requestId });
-        return slidesFailure(
-          422,
-          'SOURCE_UNREADABLE',
-          "We couldn't read these pages clearly. Retake the photo in good light, flat and in focus, and try again.",
-          requestId
-        );
+        return slidesFailure(422, 'SOURCE_UNREADABLE', unreadableMessage, requestId);
       }
       delete raw.sourceReadable;
     }
@@ -2111,6 +2176,9 @@ router.post(
     if (!validation.ok) {
       return res.status(400).json({ error: validation.message, code: validation.code, requestId });
     }
+    const mimeTypes = validation.files.map((f) => f.mimeType);
+    const pdfs = await checkSourcePdfs(files, mimeTypes, flags.maxPdfPages);
+    if (pdfs.rejection) return res.status(400).json({ ...pdfs.rejection, requestId });
 
     const slidesBudget = req.app.locals.slidesBudget;
     if (!hasBudgetLeft(slidesBudget, req.user.id)) return res.status(429).json(SLIDES_BUDGET_BODY(requestId));
@@ -2134,7 +2202,6 @@ router.post(
       fileCount: files.length,
       totalBytes: files.reduce((sum, f) => sum + f.buffer.length, 0),
     }, { budget: slidesBudget, userId: req.user.id });
-    const mimeTypes = validation.files.map((f) => f.mimeType);
     const attachments = files.map((file, i) => ({ mimeType: mimeTypes[i], data: file.buffer.toString('base64') }));
     const outcome = await runSlidesGeneration({
       gemini,
@@ -2144,13 +2211,14 @@ router.post(
       meta: { grade: config.grade, subject: config.subject, language, topic: config.topic, source: 'pages' },
       attachments,
       pages: true,
+      unreadableMessage: pdfs.unreadableMessage,
       requestId,
       signal: ctx.signal,
       stats: ctx.stats,
       logTag,
     });
     return sendSlidesOutcome(ctx, outcome, {
-      gemini, include: config.include, requestId, logTag, aiErrorMessages: SOURCE_AI_ERROR_MESSAGES,
+      gemini, include: config.include, requestId, logTag, aiErrorMessages: sourceAiErrorMessages(outcome.error, pdfs.hasPdf),
     });
   })
 );

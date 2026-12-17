@@ -8,6 +8,7 @@ const { app, prisma } = require('./helpers/testApp');
 const { createFixtures, PASSWORD } = require('./helpers/fixtures');
 const { loginAs } = require('./helpers/auth');
 const { mockGeminiFetch, geminiSuccess } = require('./helpers/geminiMock');
+const { buildPdf, TEXT, IMAGE } = require('./helpers/pdfFixtures');
 
 const ENV_KEYS = [
   'SLIDES_ENABLED',
@@ -414,6 +415,37 @@ describe('POST /api/resources/generate-slides-from-source — textbook pages', (
     expect(res.status).toBe(400);
     expect(mock).not.toHaveBeenCalled();
     expect(attachmentBudget.consume).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['PDF_PASSWORD_PROTECTED', buildPdf([TEXT], { encrypt: 'user' })],
+    ['PDF_DAMAGED', buildPdf([TEXT]).subarray(0, 200)],
+    ['PDF_BLANK', buildPdf([''])],
+  ])('an unusable PDF is a 400 %s without spending either budget', async (code, bytes) => {
+    enablePages();
+    const { mock } = mockGeminiFetch([deckResponse(rawSlides(), { sourceReadable: true })]);
+    const res = await post({ files: [['chapter.pdf', bytes]] });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe(code);
+    expect(mock).not.toHaveBeenCalled();
+    expect(attachmentBudget.consume).not.toHaveBeenCalled();
+    expect(slidesBudget.consume).not.toHaveBeenCalled();
+  });
+
+  test('an unreadable scanned PDF gets scan advice, not photo advice', async () => {
+    enablePages();
+    mockGeminiFetch([deckResponse([], { sourceReadable: false })]);
+    const res = await post({ files: [['scan.pdf', buildPdf([IMAGE])]] });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("We couldn't read the text in this scanned PDF. Try a clearer scan.");
+  });
+
+  test('a model 400 for a PDF does not suggest retrying', async () => {
+    enablePages();
+    mockGeminiFetch([{ status: 400, text: JSON.stringify({ error: { code: 400 } }) }]);
+    const res = await post({ files: [['notes.pdf', buildPdf([TEXT])]] });
+    expect(res.status).toBe(502);
+    expect(res.body.error).toBe("We couldn't read this PDF. Please try a different file.");
   });
 
   test('a teacher out of decks gets a 429 without losing an attachment unit', async () => {

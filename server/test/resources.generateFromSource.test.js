@@ -7,6 +7,7 @@ const { app, prisma } = require('./helpers/testApp');
 const { createFixtures } = require('./helpers/fixtures');
 const { loginAs } = require('./helpers/auth');
 const { mockGeminiFetch, geminiSuccess, geminiOutputBlocked } = require('./helpers/geminiMock');
+const { buildPdf, TEXT, IMAGE } = require('./helpers/pdfFixtures');
 
 const ENDPOINT = '/api/resources/generate-from-source';
 
@@ -28,7 +29,7 @@ const isoBmff = (brand) =>
 const HEIC_BYTES = isoBmff('heic');
 const HEIF_BYTES = isoBmff('mif1');
 const MP4_BYTES = isoBmff('mp41');
-const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n', 'latin1');
+const PDF_BYTES = buildPdf([TEXT]);
 const ELEVEN_PAGE_PDF = Buffer.from(`%PDF-1.4\n${'<< /Type /Page >>\n'.repeat(11)}`, 'latin1');
 const NOT_A_REAL_FILE = Buffer.from('just some plain text, not a real image or pdf');
 
@@ -438,5 +439,78 @@ describe('POST /api/resources/generate-from-source — model output handling', (
     expect(calls[1].body.contents[0].parts[1].inlineData.data).toBe(JPEG_BYTES.toString('base64'));
     // One request is one budget unit, however many regenerations it took.
     expect(budget.consume).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /api/resources/generate-from-source — unusable PDFs', () => {
+  beforeEach(() => {
+    enableSourceGeneration();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const SCANNED_PDF = buildPdf([IMAGE]);
+  const UNREADABLE = { sourceReadable: false, instructions: '', questions: [] };
+
+  test.each([
+    ['password-protected', buildPdf([TEXT], { encrypt: 'user' }), 'PDF_PASSWORD_PROTECTED',
+      'This PDF is password-protected. Please remove the password and upload it again.'],
+    ['cut off', PDF_BYTES.subarray(0, PDF_BYTES.length - 80), 'PDF_DAMAGED',
+      'This PDF appears to be damaged or incomplete. Try downloading or exporting it again, then upload the new copy.'],
+    ['blank', buildPdf(['', '']), 'PDF_BLANK',
+      "We couldn't find any text or images in this PDF. Please check it's the right file."],
+  ])('a %s PDF gets its own message, before Gemini and the budget', async (_label, bytes, code, message) => {
+    const { mock } = mockGeminiFetch([sourceDocResponse()]);
+    const res = await post({ files: [['chapter.pdf', bytes]] });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code, error: message });
+    expect(mock).not.toHaveBeenCalled();
+    expect(budget.consume).not.toHaveBeenCalled();
+  });
+
+  test('a PDF that inflates past the memory limit is rejected, before Gemini and the budget', async () => {
+    const { mock } = mockGeminiFetch([sourceDocResponse()]);
+    const bomb = buildPdf([Buffer.alloc(500_000_000, 0x20)], { compress: true });
+    const res = await post({ files: [['chapter.pdf', bomb]] });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      code: 'PDF_UNREADABLE',
+      error: "We couldn't read this PDF. Please try a different file.",
+    });
+    expect(mock).not.toHaveBeenCalled();
+    expect(budget.consume).not.toHaveBeenCalled();
+  }, 30_000);
+
+  test('with several files the message names the bad one, including a non-English name', async () => {
+    const res = await post({ files: [['page1.jpg', JPEG_BYTES], ['अध्याय 4.pdf', buildPdf([''])]] });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('"अध्याय 4.pdf": We couldn\'t find any text or images in this PDF. Please check it\'s the right file.');
+  });
+
+  test.each([
+    ['a scanned PDF', [['scan.pdf', SCANNED_PDF]], "We couldn't read the text in this scanned PDF. Try a clearer scan."],
+    ['a PDF with text', [['notes.pdf', PDF_BYTES]], "We couldn't use this PDF. Please check it's the right file."],
+    ['photos and a PDF', [['p.jpg', JPEG_BYTES], ['scan.pdf', SCANNED_PDF]],
+      "We couldn't read these files clearly. Please check they're the right pages and try clearer copies."],
+    ['photos only', [['p.jpg', JPEG_BYTES]],
+      "We couldn't read these pages clearly. Retake the photo in good light, flat and in focus, and try again."],
+  ])('when the model cannot read %s, the advice fits the file type', async (_label, files, message) => {
+    mockGeminiFetch([geminiSuccess(JSON.stringify(UNREADABLE))]);
+    const res = await post({ files });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ code: 'SOURCE_UNREADABLE', error: message });
+  });
+
+  const upstream = (status) => ({ status, text: JSON.stringify({ error: { code: status, message: 'upstream detail' } }) });
+
+  test.each([
+    ['a 400 for a PDF', 400, [['notes.pdf', PDF_BYTES]], "We couldn't read this PDF. Please try a different file."],
+    ['a 400 for a photo', 400, [['p.jpg', JPEG_BYTES]], 'Failed to read the pages. Please try again.'],
+    ['a server error for a PDF', 503, [['notes.pdf', PDF_BYTES]], 'Failed to read the pages. Please try again.'],
+  ])('%s from the model', async (_label, status, files, message) => {
+    mockGeminiFetch([upstream(status)]);
+    const res = await post({ files });
+    expect(res.status).toBe(502);
+    expect(res.body).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE', error: message });
   });
 });
