@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Share2, MessageCircle, Send, Camera } from 'lucide-react';
 import { useDismissable } from '../hooks/useDismissable';
 import { useToast } from './Toast';
+import { toShareText } from '../lib/speechText';
 
 // The Share action on a response card: a small popover offering WhatsApp, Telegram and Instagram. Portalled to
 // document.body like HistoryItemMenu, since it sits inside `.chat-scroll` (overflow-y: auto) and would be clipped. It uses
@@ -37,7 +38,7 @@ function computePosition(anchorEl: HTMLElement): Position {
 }
 
 interface ShareMenuProps {
-  /** The response text to share. */
+  /** The response's raw Markdown source; converted to plain text before it reaches any share target. */
   text: string;
 }
 
@@ -47,6 +48,8 @@ export default function ShareMenu({ text }: ShareMenuProps) {
   const [position, setPosition] = useState<Position | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  // Converted once per response, not per share target: WhatsApp, Telegram and Instagram none of them render Markdown.
+  const shareText = useMemo(() => toShareText(text), [text]);
 
   const dismissRefs = useMemo(() => [triggerRef, popoverRef], []);
   useDismissable(open, dismissRefs, () => setOpen(false));
@@ -75,19 +78,19 @@ export default function ShareMenu({ text }: ShareMenuProps) {
   }, [open, position]);
 
   function shareWhatsApp() {
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener');
     setOpen(false);
   }
 
   function shareTelegram() {
-    window.open(`https://t.me/share/url?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    window.open(`https://t.me/share/url?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener');
     setOpen(false);
   }
 
   async function shareInstagram() {
     setOpen(false);
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(shareText);
       show('Copied — paste it into Instagram', 'success');
     } catch {
       show('Could not copy', 'error');

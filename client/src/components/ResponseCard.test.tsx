@@ -389,7 +389,7 @@ describe('ResponseCard read aloud: accessibility', () => {
 });
 
 describe('ResponseCard: other actions are unchanged', () => {
-  it('copies the original response text', async () => {
+  it('copies clean plain text, not the raw Markdown source', async () => {
     installSynth();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -397,7 +397,7 @@ describe('ResponseCard: other actions are unchanged', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     });
-    expect(writeText).toHaveBeenCalledWith('## Title\n**bold**');
+    expect(writeText).toHaveBeenCalledWith('*Title*\n*bold*');
     expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
@@ -411,7 +411,7 @@ describe('ResponseCard: other actions are unchanged', () => {
     });
   }
 
-  it('copies rich HTML alongside the plain text when the browser supports it, so bold survives a paste', async () => {
+  it('copies rich HTML alongside clean plain text when the browser supports it, so bold survives a paste either way', async () => {
     installSynth();
     class FakeClipboardItem {
       items: Record<string, Blob>;
@@ -428,7 +428,7 @@ describe('ResponseCard: other actions are unchanged', () => {
     });
     expect(write).toHaveBeenCalledTimes(1);
     const item = write.mock.calls[0][0][0] as FakeClipboardItem;
-    expect(await readBlobText(item.items['text/plain'])).toBe('**bold**');
+    expect(await readBlobText(item.items['text/plain'])).toBe('*bold*');
     expect(await readBlobText(item.items['text/html'])).toContain('<strong>bold</strong>');
     expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });

@@ -9,6 +9,7 @@ import { useToast } from './Toast';
 import { useDrawerSwipeToClose } from '../hooks/useSidebarSwipe';
 import { formatTimestamp } from '../lib/historyTime';
 import { redirectVerticalWheelToHorizontalScroll } from '../lib/horizontalWheelScroll';
+import { toShareText } from '../lib/speechText';
 
 interface SidebarProps {
   open: boolean;
@@ -98,7 +99,7 @@ export default function Sidebar({
 
   function shareChat(item: HistoryItem) {
     // Reuses ResponseCard's Share mechanism (a wa.me link the teacher reviews and sends), so there's no new way for chat content to leave the app.
-    const text = `${titleFor(item)}\n\n${item.text}`;
+    const text = `${titleFor(item)}\n\n${toShareText(item.text)}`;
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank', 'noopener');
   }
