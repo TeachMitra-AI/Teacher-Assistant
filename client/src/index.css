@@ -5317,6 +5317,7 @@ textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; }
 }
 .confirm-title { font-size: 1.08rem; margin: 0 0 0.5rem; }
 .confirm-body { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; margin: 0 0 1.2rem; }
+.confirm-type { margin: -0.3rem 0 1.2rem; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
 
 .btn-danger {

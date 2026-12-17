@@ -50,6 +50,7 @@ export default function Sidebar({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [pendingDelete, setPendingDelete] = useState<HistoryItem | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const brandRowRef = useRef<HTMLDivElement>(null);
@@ -165,7 +166,7 @@ export default function Sidebar({
         <div className="sidebar-section">
           <span className="sidebar-section-label">Recent</span>
           {items.length > 0 && (
-            <button type="button" className="history-clear" onClick={onClearAll} disabled={loading}>
+            <button type="button" className="history-clear" onClick={() => setConfirmingClear(true)} disabled={loading}>
               Clear all
             </button>
           )}
@@ -254,6 +255,20 @@ export default function Sidebar({
         tone="danger"
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmingClear}
+        title="Delete all chats?"
+        body="Every chat in your history will be permanently deleted, including older ones not shown in this list. This cannot be undone."
+        confirmLabel="Delete all"
+        tone="danger"
+        requireText="DELETE"
+        onConfirm={() => {
+          setConfirmingClear(false);
+          onClearAll();
+        }}
+        onCancel={() => setConfirmingClear(false)}
       />
     </>
   );
