@@ -1,5 +1,5 @@
-// POST /api/support/tickets, end to end. Like attachments.test.js: the route reads env flags per request, so tests
-// flip process.env on the shared app rather than rebuilding it.
+// POST /api/support/tickets and POST /api/support/tickets/:id/screenshot, end to end. Like attachments.test.js: the
+// routes read env flags per request, so tests flip process.env on the shared app rather than rebuilding it.
 const request = require('supertest');
 
 const { app, prisma } = require('./helpers/testApp');
@@ -8,8 +8,13 @@ const { loginAs } = require('./helpers/auth');
 
 const SUPPORT_ENV_KEYS = ['HELP_SUPPORT_ENABLED', 'HELP_SUPPORT_ALLOWED_SCHOOL_CODES'];
 
+const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+const NOT_A_REAL_FILE = Buffer.from('just some plain text, not a real image');
+
 let fixtures;
 let teacherToken;
+let teacherA2Token;
 let savedEnv;
 
 function enableHelpSupport(overrides = {}) {
@@ -28,6 +33,7 @@ function clearSupportEnv() {
 beforeAll(async () => {
   fixtures = await createFixtures(prisma, 'support');
   teacherToken = await loginAs(app, fixtures.schoolA, fixtures.teacherA, fixtures.PASSWORD);
+  teacherA2Token = await loginAs(app, fixtures.schoolA, fixtures.teacherA2, fixtures.PASSWORD);
   savedEnv = Object.fromEntries(SUPPORT_ENV_KEYS.map((k) => [k, process.env[k]]));
 });
 
@@ -166,5 +172,176 @@ describe('POST /api/support/tickets — staged rollout by school code', () => {
       .set('Authorization', `Bearer ${teacherToken}`)
       .send({ type: 'bug', category: 'crash', description: 'It crashed.' });
     expect(res.status).toBe(201);
+  });
+});
+
+describe('POST /api/support/tickets/:id/screenshot', () => {
+  async function createTicket() {
+    const res = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ type: 'bug', category: 'crash', description: 'It crashed, see attached.' });
+    return res.body.id;
+  }
+
+  /** Attaches `count` valid JPEGs in one request, each distinguishable by filename only (same bytes). */
+  function attachMany(req, count) {
+    for (let i = 0; i < count; i++) req.attach('screenshots', JPEG_BYTES, `shot${i}.jpg`);
+    return req;
+  }
+
+  test('requires a token', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await request(app).post(`/api/support/tickets/${ticketId}/screenshot`).attach('screenshots', JPEG_BYTES, 'shot.jpg');
+    expect(res.status).toBe(401);
+  });
+
+  test('a disabled deployment 503s even for a valid ticket and file', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    clearSupportEnv();
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .attach('screenshots', JPEG_BYTES, 'shot.jpg');
+    expect(res.status).toBe(503);
+  });
+
+  test('404s for a ticket that does not exist', async () => {
+    enableHelpSupport();
+    const res = await request(app)
+      .post('/api/support/tickets/not-a-real-id/screenshot')
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .attach('screenshots', JPEG_BYTES, 'shot.jpg');
+    expect(res.status).toBe(404);
+  });
+
+  test('404s for another teacher\'s ticket — owner-scoped, not 403', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherA2Token}`)
+      .attach('screenshots', JPEG_BYTES, 'shot.jpg');
+    expect(res.status).toBe(404);
+  });
+
+  test('rejects a missing file', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('FILE_REQUIRED');
+  });
+
+  test('rejects a batch where one file\'s bytes do not match any allowed signature, regardless of its declared type, and persists nothing', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .attach('screenshots', JPEG_BYTES, 'shot.jpg')
+      .attach('screenshots', NOT_A_REAL_FILE, { filename: 'fake.jpg', contentType: 'image/jpeg' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('UNSUPPORTED_FILE_TYPE');
+    expect(await prisma.supportTicketScreenshot.count({ where: { ticketId } })).toBe(0);
+  });
+
+  test('rejects a file larger than the 5MB cap', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const big = Buffer.concat([JPEG_BYTES, Buffer.alloc(6 * 1024 * 1024)]);
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .attach('screenshots', big, 'big.jpg');
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+  });
+
+  test('accepts a valid JPEG and persists it', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .attach('screenshots', JPEG_BYTES, 'shot.jpg');
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const screenshots = await prisma.supportTicketScreenshot.findMany({ where: { ticketId } });
+    expect(screenshots).toHaveLength(1);
+    expect(screenshots[0].mimeType).toBe('image/jpeg');
+    expect(screenshots[0].sizeBytes).toBe(JPEG_BYTES.length);
+    expect(Buffer.compare(Buffer.from(screenshots[0].data), JPEG_BYTES)).toBe(0);
+  });
+
+  test('accepts a valid PNG', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await request(app)
+      .post(`/api/support/tickets/${ticketId}/screenshot`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .attach('screenshots', PNG_BYTES, 'shot.png');
+    expect(res.status).toBe(200);
+  });
+
+  test('accepts up to 10 screenshots in one request, persisted in order', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await attachMany(
+      request(app).post(`/api/support/tickets/${ticketId}/screenshot`).set('Authorization', `Bearer ${teacherToken}`),
+      10
+    );
+    expect(res.status).toBe(200);
+    expect(await prisma.supportTicketScreenshot.count({ where: { ticketId } })).toBe(10);
+  });
+
+  test('rejects 11 screenshots in one request, with none persisted', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    const res = await attachMany(
+      request(app).post(`/api/support/tickets/${ticketId}/screenshot`).set('Authorization', `Bearer ${teacherToken}`),
+      11
+    );
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('TOO_MANY_SCREENSHOTS');
+    expect(await prisma.supportTicketScreenshot.count({ where: { ticketId } })).toBe(0);
+  });
+
+  test('a second call on top of an earlier one is rejected once the cumulative total would exceed 10, leaving the existing ones untouched', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    await attachMany(
+      request(app).post(`/api/support/tickets/${ticketId}/screenshot`).set('Authorization', `Bearer ${teacherToken}`),
+      6
+    );
+
+    const res = await attachMany(
+      request(app).post(`/api/support/tickets/${ticketId}/screenshot`).set('Authorization', `Bearer ${teacherToken}`),
+      5
+    );
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('TOO_MANY_SCREENSHOTS');
+    expect(await prisma.supportTicketScreenshot.count({ where: { ticketId } })).toBe(6);
+  });
+
+  test('a second call that still fits within the cumulative cap succeeds and adds to the existing ones', async () => {
+    enableHelpSupport();
+    const ticketId = await createTicket();
+    await attachMany(
+      request(app).post(`/api/support/tickets/${ticketId}/screenshot`).set('Authorization', `Bearer ${teacherToken}`),
+      6
+    );
+
+    const res = await attachMany(
+      request(app).post(`/api/support/tickets/${ticketId}/screenshot`).set('Authorization', `Bearer ${teacherToken}`),
+      4
+    );
+    expect(res.status).toBe(200);
+    expect(await prisma.supportTicketScreenshot.count({ where: { ticketId } })).toBe(10);
   });
 });

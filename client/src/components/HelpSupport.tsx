@@ -1,13 +1,18 @@
 import {
-  createContext, useCallback, useContext, useMemo, useState, type FormEvent, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  type ChangeEvent, type FormEvent, type ReactNode,
 } from 'react';
-import { Bug, MessageCircle, Lightbulb, Send, X, ArrowLeft, Loader2 } from 'lucide-react';
+import { Bug, MessageCircle, Lightbulb, Send, X, ArrowLeft, Loader2, Paperclip } from 'lucide-react';
 import { useAuth } from '../auth';
 import { useToast } from './Toast';
 import { inertWhen } from '../hooks/useDialogFocus';
 import { ApiError } from '../api';
-import { createSupportTicket, captureAutoContext } from '../lib/support';
-import { BUG_CATEGORIES, FEEDBACK_CATEGORIES, MAX_SUPPORT_DESCRIPTION_LENGTH, SUPPORT_WHATSAPP_NUMBER } from '../config';
+import { createSupportTicket, captureAutoContext, uploadSupportTicketScreenshots } from '../lib/support';
+import { downscaleImage } from '../lib/imageDownscale';
+import {
+  BUG_CATEGORIES, FEEDBACK_CATEGORIES, MAX_SUPPORT_DESCRIPTION_LENGTH, SUPPORT_WHATSAPP_NUMBER,
+  SCREENSHOT_ACCEPTED_MIME_TYPES, SCREENSHOT_MAX_RAW_SIZE_MB, MAX_SCREENSHOTS_COUNT,
+} from '../config';
 
 // Help & Support: one globally mounted panel (like ToastProvider) instead of a component at each entry point. ProfileMenu
 // and the Settings card call useHelpSupport().openMenu(); error surfaces (network-error toast, the top-level ErrorBoundary)
@@ -186,6 +191,75 @@ function MenuView({ onClose, onPick }: { onClose: () => void; onPick: (v: View) 
 
 // ---- Report a Bug -----------------------------------------------------------
 
+// Client-side checks are a courtesy, like lib/attachmentValidation.ts; the server re-validates by magic bytes
+// (server/src/routes/support.js). Each screenshot is downscaled before upload regardless, so this only rejects an
+// obviously wrong pick before that downscale is even attempted.
+function validatePickedScreenshot(file: File): string | null {
+  if (file.size === 0) return 'This file is empty.';
+  if (file.size > SCREENSHOT_MAX_RAW_SIZE_MB * 1024 * 1024) {
+    return `The screenshot is too large. Maximum size is ${SCREENSHOT_MAX_RAW_SIZE_MB}MB.`;
+  }
+  if (!SCREENSHOT_ACCEPTED_MIME_TYPES.includes(file.type)) {
+    return 'Unsupported file type. Please attach a JPEG, PNG, or WEBP image.';
+  }
+  return null;
+}
+
+interface ScreenshotBatchResult {
+  /** Newly picked files that fit within the per-file and count bounds, in selection order. */
+  accepted: File[];
+  /** One combined message if anything was dropped; null if every file was accepted. */
+  error: string | null;
+}
+
+/**
+ * Filters newly picked files against how many are already attached, same "accept what fits, report the rest in one
+ * message" shape as lib/attachmentValidation.ts's validateNewAttachments (Coach's own multi-file cap) — no combined
+ * total-size bound here, since only a count cap was asked for.
+ */
+function validateNewScreenshots(existingCount: number, newFiles: File[]): ScreenshotBatchResult {
+  let count = existingCount;
+  const accepted: File[] = [];
+  let invalidCount = 0;
+  let droppedForCount = 0;
+
+  for (const file of newFiles) {
+    if (validatePickedScreenshot(file)) {
+      invalidCount += 1;
+      continue;
+    }
+    if (count >= MAX_SCREENSHOTS_COUNT) {
+      droppedForCount += 1;
+      continue;
+    }
+    accepted.push(file);
+    count += 1;
+  }
+
+  const messages: string[] = [];
+  if (invalidCount > 0) {
+    messages.push(
+      invalidCount === 1
+        ? "1 file wasn't added (unsupported type or too large)."
+        : `${invalidCount} files weren't added (unsupported type or too large).`
+    );
+  }
+  if (droppedForCount > 0) {
+    messages.push(`Only up to ${MAX_SCREENSHOTS_COUNT} screenshots can be attached.`);
+  }
+  return { accepted, error: messages.length > 0 ? messages.join(' ') : null };
+}
+
+function newScreenshotId(): string {
+  return typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `shot${Date.now()}${Math.random()}`;
+}
+
+interface SelectedScreenshot {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
 function BugView({
   prefillCategory, onBack, onClose, onSuccess, onError, userInfo,
 }: {
@@ -196,9 +270,44 @@ function BugView({
   onError: (err: unknown, fallback: string) => void;
   userInfo: UserInfo;
 }) {
+  const { show } = useToast();
   const [category, setCategory] = useState(prefillCategory ?? '');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [screenshots, setScreenshots] = useState<SelectedScreenshot[]>([]);
+  const [screenshotError, setScreenshotError] = useState('');
+  const screenshotsRef = useRef<SelectedScreenshot[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    screenshotsRef.current = screenshots;
+  }, [screenshots]);
+
+  useEffect(
+    () => () => {
+      screenshotsRef.current.forEach((s) => URL.revokeObjectURL(s.previewUrl));
+    },
+    []
+  );
+
+  function removeScreenshot(id: string) {
+    setScreenshots((prev) => {
+      const target = prev.find((s) => s.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((s) => s.id !== id);
+    });
+  }
+
+  function handlePickScreenshots(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    const { accepted, error } = validateNewScreenshots(screenshots.length, files);
+    setScreenshotError(error ?? '');
+    if (accepted.length === 0) return;
+    const newItems = accepted.map((file) => ({ id: newScreenshotId(), file, previewUrl: URL.createObjectURL(file) }));
+    setScreenshots((prev) => [...prev, ...newItems]);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -211,6 +320,14 @@ function BugView({
         description: description.trim(),
         context: captureAutoContext(currentTheme(), userInfo?.preferences.defaultLanguage),
       });
+      if (screenshots.length > 0) {
+        try {
+          const downscaled = await Promise.all(screenshots.map((s) => downscaleImage(s.file)));
+          await uploadSupportTicketScreenshots(ticket.id, downscaled);
+        } catch (err) {
+          show(err instanceof ApiError ? err.message : 'The report was sent, but the screenshots could not be attached.', 'error');
+        }
+      }
       onSuccess(ticket.id);
     } catch (err) {
       onError(err, 'Could not send your report. Please try again.');
@@ -249,6 +366,40 @@ function BugView({
           onChange={(e) => setDescription(e.target.value)}
         />
         <p className="help-char-count">{description.length} / {MAX_SUPPORT_DESCRIPTION_LENGTH}</p>
+
+        <label className="field-label">Attach screenshots (optional)</label>
+        {screenshots.length > 0 && (
+          <div className="help-screenshot-grid">
+            {screenshots.map((s, i) => (
+              <div className="help-screenshot-thumb" key={s.id}>
+                <img src={s.previewUrl} alt="Selected screenshot preview" />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => removeScreenshot(s.id)}
+                  aria-label={`Remove screenshot ${i + 1}`}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {screenshots.length < MAX_SCREENSHOTS_COUNT && (
+          <button type="button" className="btn-text help-screenshot-attach" onClick={() => fileInputRef.current?.click()}>
+            <Paperclip size={16} aria-hidden="true" /> Attach screenshot
+          </button>
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={SCREENSHOT_ACCEPTED_MIME_TYPES.join(',')}
+          multiple
+          className="visually-hidden"
+          onChange={handlePickScreenshots}
+          aria-label="Attach screenshot"
+        />
+        {screenshotError && <p className="attachment-error" role="alert">{screenshotError}</p>}
 
         <button className="btn-primary help-submit" type="submit" disabled={submitting || !category || description.trim().length === 0}>
           {submitting ? <Loader2 size={16} className="spin" aria-hidden="true" /> : 'Send report'}

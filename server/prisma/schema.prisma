@@ -287,7 +287,9 @@ model Resource {
 // several kinds, since they share every column and differ only in which are required. Contact Support creates no
 // row (it's a client-side WhatsApp link).
 // `context` is a JSON string (like User.preferences and Query.context) of auto-captured, non-sensitive diagnostics
-// (route, build id, browser, requestId, ...), loosely typed so a new field needs no migration. It never carries the AI prompt/answer or a screenshot.
+// (route, build id, browser, requestId, ...), loosely typed so a new field needs no migration. It never carries the AI prompt/answer.
+// A bug report's screenshots are a separate, explicit upload (POST /support/tickets/:id/screenshot in
+// routes/support.js), never folded into `context`.
 model SupportTicket {
   id          String   @id @default(cuid())
   type        String // bug | feedback
@@ -302,7 +304,8 @@ model SupportTicket {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  notes SupportNote[]
+  notes       SupportNote[]
+  screenshots SupportTicketScreenshot[]
 
   @@index([status])
   @@index([type])
@@ -311,6 +314,24 @@ model SupportTicket {
   // Indexed for the admin inbox's filtering and search.
   @@index([category])
   @@index([userId])
+}
+
+// Up to 10 screenshots a teacher attached to a bug report (routes/support.js's POST
+// /support/tickets/:id/screenshot, capped at SCREENSHOT_MAX_COUNT). A child table, not inline columns on
+// SupportTicket, since this is a many relation. Ordered by `createdAt, id` (attach order) wherever shown; no
+// separate position column, same reasoning SupportNote uses for its own `orderBy: { createdAt: 'asc' }`.
+// Never selected by a plain findMany()/findUnique() without an explicit `select`: adminSupport.js's list/detail
+// queries select only a `_count` of this relation, and the bytes are served by their own dedicated route.
+model SupportTicketScreenshot {
+  id        String        @id @default(cuid())
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id])
+  ticketId  String
+  data      Bytes
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId])
 }
 
 // A single admin-configurable runtime override, e.g. a feature-flag toggle from Admin Settings > Feature Management

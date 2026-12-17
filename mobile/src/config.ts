@@ -339,3 +339,15 @@ export const FEEDBACK_CATEGORIES: HelpCategoryOption[] = [
   { value: 'praise', label: 'General feedback' },
   { value: 'other', label: 'Something else' },
 ];
+
+// Optional screenshot on a bug report (server counterpart:
+// server/src/routes/support.js's POST /support/tickets/:id/screenshot).
+// Types mirror that route's SCREENSHOT_ALLOWED_MIME_TYPES exactly — a fast
+// client-side check only, same split as AVATAR_ACCEPTED_MIME_TYPES. Picked
+// via expo-image-picker's launchImageLibraryAsync with no allowsEditing/
+// aspect (a screenshot must not be force-cropped to a square, unlike an
+// avatar); `quality` does the size-reduction, same as AVATAR_* above.
+export const SCREENSHOT_ACCEPTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const SCREENSHOT_MAX_RAW_SIZE_MB = 5;
+// Hardcoded, not env-configurable, like the constants above — mirrors the server's own SCREENSHOT_MAX_COUNT.
+export const MAX_SCREENSHOTS_COUNT = 10;

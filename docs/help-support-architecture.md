@@ -1,7 +1,7 @@
 # Help & Support — Architecture
 
-**Status:** Phase 1 (bug reports + feedback) and Phase 2 (the admin Support Inbox) implemented · no
-attachment upload yet · **Owner:** Teacher Assistant engineering
+**Status:** Phase 1 (bug reports + feedback), Phase 2 (the admin Support Inbox), and the bug-report
+screenshot attachment all implemented · **Owner:** Teacher Assistant engineering
 
 ## 1. What this is
 
@@ -18,7 +18,8 @@ Three flows, one entry point:
   message. Not tracked to resolution.
 
 Phase 1 deliberately excludes: attachment/screenshot upload, the AI-conversation opt-in, the admin
-inbox, and deeper error-surface integration (upload-failure / AI-timeout). Those are Phase 2 — see §7.
+inbox, and deeper error-surface integration (upload-failure / AI-timeout). The admin inbox and the
+screenshot attachment have since shipped — see §7 and §9.
 
 ## 2. Data model
 
@@ -123,17 +124,15 @@ next to "Try again" only for that case, pre-filling category `connection_issue`.
 response language if set. None of this is new exposure — the server already receives User-Agent on
 every request, and none of it is free text a teacher wrote.
 
-**Never included in Phase 1, full stop:** the AI prompt/answer, a screenshot, passwords or tokens,
-other users'/schools' data, precise geolocation, session replay. The AI-conversation opt-in and
-screenshot attachment are Phase 2 additions, and both are designed to require a visible, explicit
-action — never folded into the auto-captured object above, even once they exist.
+**Never included, full stop:** the AI prompt/answer, passwords or tokens, other users'/schools' data,
+precise geolocation, session replay. The screenshot attachment (§9) is the one addition since Phase 1,
+and it stays an explicit, visible teacher action — a separate upload call the teacher triggers by
+tapping "Attach screenshot" — never folded into this auto-captured object. The AI-conversation opt-in
+is still unbuilt and would follow the same rule.
 
 ## 7. What's deliberately not in Phase 1
 
-- **Attachment/screenshot upload** — needs its own storage decision (a bounded base64 blob in SQLite,
-  downscaled client-side, re-validated server-side with the same magic-byte sniffing as
-  `lib/fileValidation.js`) since — unlike a coach attachment — a bug-report screenshot needs to be
-  *persisted*, not processed and discarded.
+- **Attachment/screenshot upload** — shipped since; see §9.
 - **AI-conversation opt-in** — the last question + answer, shown in full before sending, never silent.
 - **Admin inbox** (`/admin/support`) — `super_admin` only, deliberately *not* extended to
   `school_admin`/`resource_person`: a bug report is a product-team concern, not school-management data.
@@ -170,6 +169,70 @@ no new list/pagination/table infrastructure. Status is changed via one-tap butto
 three statuses are shown as buttons; the current one is the pill), matching the Approve/Reject button
 convention `ManagePage.tsx` already uses rather than a dropdown.
 
-**Still not built** (unchanged from §7): attachment/screenshot display, the AI-conversation opt-in,
-ticket assignment, bulk actions, SLA timers, CSV export. Every one of these is additive to what Phase 2
-shipped — see the Phase 2 design doc's "Future scalability" section for exactly where each seam sits.
+**Still not built**: the AI-conversation opt-in, ticket assignment, bulk actions, SLA timers, CSV
+export. Every one of these is additive to what Phase 2 shipped — see the Phase 2 design doc's "Future
+scalability" section for exactly where each seam sits. Attachment/screenshot display shipped since;
+see §9.
+
+## 9. Screenshot attachment on a bug report
+
+An "Attach screenshot" step on the Report a Bug form, on both web and mobile, visible to a
+`super_admin` in the admin ticket detail page. Deliberately scoped to bug reports only (not Feedback
+or Contact Support). Shipped first as a single screenshot per ticket; a follow-up raised that to up to
+10, since a single screen often can't show everything about a bug.
+
+**Data model.** A child table, `SupportTicketScreenshot` (`id`, `ticketId` FK, `data` (`Bytes`),
+`mimeType`, `sizeBytes`, `createdAt`), not inline columns on `SupportTicket` — this is now a many
+relation, so the earlier single-screenshot design (three nullable columns, the same reasoning
+`ProfilePicture` uses for being 1:1 with `User`) no longer fit. Ordered by `createdAt, id` (attach
+order) wherever shown, the same convention `SupportNote` already uses for its own ordering; no separate
+position column. List/detail queries select a cheap relation `_count` to compute a `screenshotCount`;
+the blobs are never pulled in except by the one route that serves a single image's bytes.
+
+**Server.** `POST /api/support/tickets/:id/screenshot` (`server/src/routes/support.js`) — a second,
+separate call after ticket creation, same split as `POST/DELETE /auth/me/avatar` being its own route
+apart from the user-update route (`routes/avatar.js`). Takes up to 10 files per call
+(`multer.array('screenshots', 10)`) and can be called more than once for the same ticket; the
+cumulative count across every call is what's capped at 10, not just one request's file count. Owner-
+scoped: a missing ticket and someone else's ticket both 404. Gated by the same `HELP_SUPPORT_ENABLED`
+flag as ticket creation — no new flag. A hardcoded 5MB-per-file cap and a `JPEG/PNG/WEBP`-only
+allowlist (not env-configurable: a core capability, not a cost-tunable AI feature, same reasoning as
+`AVATAR_MAX_FILE_SIZE_MB`), re-validated server-side by magic-byte sniffing
+(`lib/fileValidation.js`'s `sniffMimeType`) regardless of the client's declared type — atomically: if
+any file in a batch fails, nothing from that request is persisted. Exceeding the count, in one request
+or across calls, is a plain 400 (`TOO_MANY_SCREENSHOTS`), the same shape Coach's own multi-file
+attachment cap already uses (`attachments/uploadGate.js`'s identical `LIMIT_FILE_COUNT` case).
+`GET /api/admin/support/tickets/:id/screenshots` (`server/src/routes/adminSupport.js`) lists metadata
+only; `GET .../screenshots/:screenshotId` serves one image's bytes, checking the screenshot's own
+`ticketId` matches the `:id` in the URL. Both stay `requireRole('super_admin')` — not public like
+`GET /users/:userId/avatar`, since this is sensitive internal data, not a public profile photo.
+
+**Client.** Each screenshot is downscaled before upload with the existing Snap-to-Lesson helper,
+`lib/imageDownscale.ts`'s `downscaleImage` (1600px long edge, never upscaled, best-effort — reused
+rather than duplicated), batched the same way `GeneratorPage.tsx`/`SlidesGeneratorPage.tsx` already
+batch their own picks (`Promise.all(files.map(downscaleImage))`). `components/HelpSupport.tsx`'s
+`BugView` holds up to 10 as an array; the file input allows multi-select, picking is additive across
+several selections up to the cap, and the "Attach screenshot" control hides once at 10 — the same
+proactive-disable-plus-reactive-message pattern Coach's own attachment cap already uses
+(`hooks/useAttachments.ts`, `lib/attachmentValidation.ts`'s `validateNewAttachments`): a batch that
+would exceed the cap accepts what fits and reports the rest in one message, styled with the same
+`.attachment-error` treatment `Composer.tsx` uses for its own cap message (not a toast, not a native
+alert). Submitting creates the ticket first (the JSON contract is unchanged) and, if any screenshots
+were attached, uploads the whole batch as one second call. A failed batch upload never fails the
+ticket — the success view still shows, with a non-blocking warning. The admin ticket page fetches each
+screenshot through the existing authenticated `apiDownload()` helper (`client/src/api.ts`) and renders
+a small gallery from object URLs, not bare `<img src>` tags, since these routes need auth a plain image
+tag can't send.
+
+**Mobile.** The same flow, ported to `mobile/src/screens/HelpSupportScreen.tsx`'s `BugView`, using
+`expo-image-picker` (already a dependency, already used by the mobile avatar upload) — gallery pick
+only, no `allowsEditing`/square crop (unlike the avatar picker, a screenshot must not be force-cropped).
+`allowsMultipleSelection` + `selectionLimit` (both supported by the installed `expo-image-picker`
+version) let the native picker itself enforce the remaining slots within one pick; a second pick adding
+on top of an earlier one is re-checked the same "accept what fits, report the rest" way as web. Mobile
+has no toast system, so both the cap message and a screenshot-upload failure are shown as inline text
+(the cap message in the form itself, the upload failure as a note on the success screen) rather than a
+toast or a native `Alert.alert` — `Alert.alert` is an established pattern elsewhere in this app, but
+only for permission prompts and destructive-action confirmations, never for this class of message. The
+existing mobile admin Support Inbox screens do not yet show screenshots at all — out of scope for this
+change, a possible follow-up.

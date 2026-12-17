@@ -1,12 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import { useToast } from '../components/Toast';
 import { usePreferences } from '../hooks/usePreferences';
-import { getSupportTicket, updateSupportTicketStatus, addSupportTicketNote } from '../lib/adminSupport';
+import {
+  getSupportTicket, updateSupportTicketStatus, addSupportTicketNote, listSupportTicketScreenshots,
+  getSupportTicketScreenshotUrl,
+} from '../lib/adminSupport';
 import { ApiError } from '../api';
 import type { SupportTicketDetail, SupportTicketStatus } from '../types';
+
+interface ScreenshotWithUrl {
+  id: string;
+  url: string;
+}
 
 const STATUS_LABELS: Record<SupportTicketStatus, string> = {
   open: 'Open', triaged: 'Triaged', resolved: 'Resolved', wont_fix: "Won't fix",
@@ -39,6 +47,8 @@ export default function AdminSupportTicketPage({ preferences }: { preferences: R
   const [noteBody, setNoteBody] = useState('');
   const [submittingNote, setSubmittingNote] = useState(false);
   const [showRawContext, setShowRawContext] = useState(false);
+  const [screenshots, setScreenshots] = useState<ScreenshotWithUrl[] | null>(null);
+  const screenshotsRef = useRef<ScreenshotWithUrl[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +63,40 @@ export default function AdminSupportTicketPage({ preferences }: { preferences: R
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [id]);
+
+  // Lazily fetches every screenshot only when the ticket has at least one, through the authenticated
+  // apiDownload() path (lib/adminSupport.ts) rather than a bare <img src>. Object URLs are revoked on every
+  // change and on unmount, same cleanup discipline as hooks/useProfilePicture.ts's previewUrl.
+  useEffect(() => {
+    const ticketId = ticket?.id;
+    const screenshotCount = ticket?.screenshotCount ?? 0;
+    if (!ticketId || screenshotCount === 0) return;
+    let cancelled = false;
+    listSupportTicketScreenshots(ticketId)
+      .then((metas) => Promise.all(metas.map(async (meta) => ({
+        id: meta.id,
+        url: await getSupportTicketScreenshotUrl(ticketId, meta.id),
+      }))))
+      .then((withUrls) => {
+        if (cancelled) {
+          withUrls.forEach((s) => URL.revokeObjectURL(s.url));
+          return;
+        }
+        screenshotsRef.current = withUrls;
+        setScreenshots(withUrls);
+      })
+      .catch(() => {
+        if (!cancelled) show('Could not load the screenshots.', 'error');
+      });
+    return () => { cancelled = true; };
+  }, [ticket?.id, ticket?.screenshotCount, show]);
+
+  useEffect(
+    () => () => {
+      screenshotsRef.current.forEach((s) => URL.revokeObjectURL(s.url));
+    },
+    []
+  );
 
   async function handleStatusChange(status: SupportTicketStatus) {
     if (!ticket || status === ticket.status) return;
@@ -207,9 +251,25 @@ export default function AdminSupportTicketPage({ preferences }: { preferences: R
                   </dl>
                 </section>
 
-                {/* Placeholders for a later phase (docs/help-support-architecture.md); not built yet. */}
+                <section className="settings-card">
+                  <h2>Screenshots{ticket.screenshotCount > 0 ? ` (${ticket.screenshotCount})` : ''}</h2>
+                  {ticket.screenshotCount === 0 ? (
+                    <p className="settings-hint">No screenshots attached.</p>
+                  ) : screenshots ? (
+                    <div className="ticket-screenshot-grid">
+                      {screenshots.map((s) => (
+                        <a key={s.id} href={s.url} target="_blank" rel="noopener noreferrer">
+                          <img src={s.url} alt="Bug report screenshot" className="ticket-screenshot" />
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="settings-hint">Loading…</p>
+                  )}
+                </section>
+
+                {/* Placeholder for a later phase (docs/help-support-architecture.md); not built yet. */}
                 <p className="ticket-placeholder">Assigned to: — (planned)</p>
-                <p className="ticket-placeholder">Attachments: none (planned)</p>
               </div>
             </div>
           </>

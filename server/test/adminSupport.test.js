@@ -13,6 +13,9 @@ describe('Admin Support Inbox', () => {
   let teacherAToken;
   let bugTicket;
   let feedbackTicket;
+  let screenshotTicket;
+
+  const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 
   beforeAll(async () => {
     fx = await createFixtures(prisma, 'asup');
@@ -41,6 +44,22 @@ describe('Admin Support Inbox', () => {
         userId: fx.teacherB.id,
         schoolId: fx.schoolB.id,
       },
+    });
+    screenshotTicket = await prisma.supportTicket.create({
+      data: {
+        type: 'bug',
+        category: 'crash',
+        description: 'asup marker: crashed with a screenshot attached',
+        userId: fx.teacherA.id,
+        schoolId: fx.schoolA.id,
+        screenshots: {
+          create: [
+            { data: JPEG_BYTES, mimeType: 'image/jpeg', sizeBytes: JPEG_BYTES.length },
+            { data: JPEG_BYTES, mimeType: 'image/jpeg', sizeBytes: JPEG_BYTES.length },
+          ],
+        },
+      },
+      include: { screenshots: true },
     });
   });
 
@@ -80,6 +99,15 @@ describe('Admin Support Inbox', () => {
       const ids = res.body.tickets.map((t) => t.id);
       expect(ids).toContain(bugTicket.id);
       expect(ids).toContain(feedbackTicket.id);
+    });
+
+    test('reports screenshotCount per ticket without ever returning the image bytes', async () => {
+      const res = await asSuper(request(app).get('/api/admin/support/tickets?limit=100'));
+      const withShots = res.body.tickets.find((t) => t.id === screenshotTicket.id);
+      const withoutShots = res.body.tickets.find((t) => t.id === bugTicket.id);
+      expect(withShots.screenshotCount).toBe(2);
+      expect(withoutShots.screenshotCount).toBe(0);
+      expect(JSON.stringify(res.body)).not.toMatch(/"data":/);
     });
 
     test('caps an absurd limit at 100', async () => {
@@ -215,10 +243,103 @@ describe('Admin Support Inbox', () => {
       expect(res.body.ticket.user.email).toBe(fx.teacherA.email);
       expect(res.body.ticket.school.code).toBe(fx.schoolA.code);
       expect(res.body.ticket.notes).toEqual([]);
+      expect(res.body.ticket.screenshotCount).toBe(0);
+    });
+
+    test('reports screenshotCount for a ticket with several, without returning the bytes', async () => {
+      const res = await asSuper(request(app).get(`/api/admin/support/tickets/${screenshotTicket.id}`));
+      expect(res.status).toBe(200);
+      expect(res.body.ticket.screenshotCount).toBe(2);
+      expect(JSON.stringify(res.body)).not.toMatch(/"data":/);
     });
 
     test('404s for a ticket that does not exist', async () => {
       const res = await asSuper(request(app).get('/api/admin/support/tickets/not-a-real-id'));
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe('GET /tickets/:id/screenshots', () => {
+    test('requires a token', async () => {
+      const res = await request(app).get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots`);
+      expect(res.status).toBe(401);
+    });
+
+    test.each([
+      ['school_admin', () => schoolAdminAToken],
+      ['resource_person', () => resourcePersonAToken],
+      ['teacher', () => teacherAToken],
+    ])('rejects %s with 403', async (_label, getToken) => {
+      const res = await request(app)
+        .get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots`)
+        .set('Authorization', `Bearer ${getToken()}`);
+      expect(res.status).toBe(403);
+    });
+
+    test('lists metadata for every screenshot, oldest first, without the bytes', async () => {
+      const res = await asSuper(request(app).get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots`));
+      expect(res.status).toBe(200);
+      expect(res.body.screenshots).toHaveLength(2);
+      expect(res.body.screenshots.map((s) => s.id)).toEqual(screenshotTicket.screenshots.map((s) => s.id));
+      expect(res.body.screenshots[0]).toEqual(
+        expect.objectContaining({ id: expect.any(String), mimeType: 'image/jpeg', sizeBytes: JPEG_BYTES.length })
+      );
+      expect(JSON.stringify(res.body)).not.toMatch(/"data":/);
+    });
+
+    test('an empty array for a ticket with none', async () => {
+      const res = await asSuper(request(app).get(`/api/admin/support/tickets/${bugTicket.id}/screenshots`));
+      expect(res.status).toBe(200);
+      expect(res.body.screenshots).toEqual([]);
+    });
+
+    test('404s for a ticket that does not exist', async () => {
+      const res = await asSuper(request(app).get('/api/admin/support/tickets/not-a-real-id/screenshots'));
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe('GET /tickets/:id/screenshots/:screenshotId', () => {
+    test('requires a token', async () => {
+      const screenshotId = screenshotTicket.screenshots[0].id;
+      const res = await request(app).get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots/${screenshotId}`);
+      expect(res.status).toBe(401);
+    });
+
+    test.each([
+      ['school_admin', () => schoolAdminAToken],
+      ['resource_person', () => resourcePersonAToken],
+      ['teacher', () => teacherAToken],
+    ])('rejects %s with 403', async (_label, getToken) => {
+      const screenshotId = screenshotTicket.screenshots[0].id;
+      const res = await request(app)
+        .get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots/${screenshotId}`)
+        .set('Authorization', `Bearer ${getToken()}`);
+      expect(res.status).toBe(403);
+    });
+
+    test('serves the bytes with the stored Content-Type for a screenshot that exists', async () => {
+      const screenshotId = screenshotTicket.screenshots[0].id;
+      const res = await asSuper(
+        request(app).get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots/${screenshotId}`)
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('image/jpeg');
+      expect(Buffer.compare(res.body, JPEG_BYTES)).toBe(0);
+    });
+
+    test('404s for a screenshot that does not exist', async () => {
+      const res = await asSuper(
+        request(app).get(`/api/admin/support/tickets/${screenshotTicket.id}/screenshots/not-a-real-id`)
+      );
+      expect(res.status).toBe(404);
+    });
+
+    test('404s when the screenshot belongs to a different ticket than the one in the URL', async () => {
+      const screenshotId = screenshotTicket.screenshots[0].id;
+      const res = await asSuper(
+        request(app).get(`/api/admin/support/tickets/${bugTicket.id}/screenshots/${screenshotId}`)
+      );
       expect(res.status).toBe(404);
     });
   });

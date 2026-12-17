@@ -348,3 +348,13 @@ export const FEEDBACK_CATEGORIES: HelpCategoryOption[] = [
   { value: 'praise', label: 'General feedback' },
   { value: 'other', label: 'Something else' },
 ];
+
+// Optional screenshot on a bug report (routes/support.js's POST /support/tickets/:id/screenshot). Types mirror
+// that route's SCREENSHOT_ALLOWED_MIME_TYPES exactly, same "quick client check, server's magic-byte sniff is the real
+// gate" split as AVATAR_ACCEPTED_MIME_TYPES. The client always downscales before upload with lib/imageDownscale.ts's
+// downscaleImage (the same Snap-to-Lesson helper, 1600px long edge), so this only rejects an obviously wrong pick
+// before that downscale is even attempted.
+export const SCREENSHOT_ACCEPTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const SCREENSHOT_MAX_RAW_SIZE_MB = 8;
+// Hardcoded, not env-configurable, like the constants above — mirrors the server's own SCREENSHOT_MAX_COUNT.
+export const MAX_SCREENSHOTS_COUNT = 10;
