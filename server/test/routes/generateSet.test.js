@@ -52,6 +52,18 @@ describe('POST /api/resources/generate-set', () => {
     expect(res.status).toBe(401);
   });
 
+  test('depends on its own Generator Gemini instance, not Coach\'s — 503 when only it is unavailable (gh issue #56)', async () => {
+    const saved = app.locals.generatorGemini;
+    app.locals.generatorGemini = null;
+    try {
+      const res = await post(body());
+      expect(res.status).toBe(503);
+      expect(res.body.error).toBe('AI features are unavailable right now.');
+    } finally {
+      app.locals.generatorGemini = saved;
+    }
+  });
+
   test('produces every artifact in ONE model call', async () => {
     const gemini = mockGeminiFetch([
       geminiSuccess(JSON.stringify({

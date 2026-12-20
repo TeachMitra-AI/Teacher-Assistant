@@ -1223,7 +1223,11 @@ router.post('/resources/:id/ai-action', authRequired, asyncHandler(async (req, r
   }
 
   if (ASSESSMENT_ACTIONS.includes(action)) {
-    const result = await handleAssessmentAction(gemini, resource, action, requestId);
+    const generatorGemini = req.app.locals.generatorGemini;
+    if (!generatorGemini || typeof generatorGemini.generateContent !== 'function') {
+      return res.status(503).json({ error: 'AI features are unavailable right now.', requestId });
+    }
+    const result = await handleAssessmentAction(generatorGemini, resource, action, requestId);
     if (result.error) return sendAiError(res, result.error, requestId, AI_ERROR_MESSAGES);
     return res.status(result.status).json(result.body);
   }
@@ -1249,7 +1253,7 @@ router.post('/resources/:id/ai-action', authRequired, asyncHandler(async (req, r
 router.post('/resources/generate', authRequired, asyncHandler(async (req, res) => {
   const requestId = crypto.randomUUID();
 
-  const gemini = req.app.locals.gemini;
+  const gemini = req.app.locals.generatorGemini;
   if (!gemini || typeof gemini.generateContent !== 'function') {
     return res.status(503).json({ error: 'AI features are unavailable right now.', requestId });
   }
@@ -1592,7 +1596,7 @@ router.post(
 router.post('/resources/generate-set', authRequired, asyncHandler(async (req, res) => {
   const requestId = crypto.randomUUID();
 
-  const gemini = req.app.locals.gemini;
+  const gemini = req.app.locals.generatorGemini;
   if (!gemini || typeof gemini.generateContent !== 'function') {
     return res.status(503).json({ error: 'AI features are unavailable right now.', requestId });
   }

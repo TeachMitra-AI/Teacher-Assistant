@@ -384,6 +384,21 @@ describe('My Library — /api/resources', () => {
       );
       expect(res.status).toBe(404);
     });
+
+    test('a non-assessment action still depends on the Coach Gemini instance, not the Generator\'s (gh issue #56)', async () => {
+      const created = await createFor(teacherAToken, { title: 'Fractions', content: 'Original body' });
+      const saved = app.locals.gemini;
+      app.locals.gemini = null;
+      try {
+        const res = await asA(
+          request(app).post(`/api/resources/${created.body.resource.id}/ai-action`).send({ action: 'simplify' })
+        );
+        expect(res.status).toBe(503);
+        expect(res.body.error).toBe('AI features are unavailable right now.');
+      } finally {
+        app.locals.gemini = saved;
+      }
+    });
   });
 
   // make_easier / make_harder / more_questions / simplify_wording use the same structured JSON pipeline as generation:
@@ -646,6 +661,19 @@ describe('My Library — /api/resources', () => {
       expect(res.body.suggestion).toBe('# Simplified\nEasy words.');
     });
 
+    test('depends on its own Generator Gemini instance, not Coach\'s — 503 when only it is unavailable (gh issue #56)', async () => {
+      const resource = await createQuiz(teacherAToken);
+      const saved = app.locals.generatorGemini;
+      app.locals.generatorGemini = null;
+      try {
+        const res = await runAction(teacherAToken, resource.id, { action: 'make_easier' });
+        expect(res.status).toBe(503);
+        expect(res.body.error).toBe('AI features are unavailable right now.');
+      } finally {
+        app.locals.generatorGemini = saved;
+      }
+    });
+
     // A resource with native structured questions reads and writes `structured` directly and skips parseAssessmentBody's regex round-trip.
     describe('structured resources (schemaVersion 2) skip the regex round-trip', () => {
       async function createStructuredQuiz(token) {
@@ -705,6 +733,25 @@ describe('My Library — /api/resources', () => {
         expect(structured.questions).toHaveLength(8); // 3 original + 5 new
         expect(structured.questions[7].text).toBe('New Q5?');
       });
+    });
+  });
+
+  // The Generator (quiz/worksheet generation, generate-set, and the assessment ai-actions) was sharing Coach's
+  // GeminiService instance and its 30s/60s budget, sized for a conversational reply, not a full structured-JSON
+  // assessment — it consistently timed out (gh issue #56). It now has its own instance with Slides' larger budget.
+  describe('Assessment Generator Gemini instance (gh issue #56)', () => {
+    test('is a dedicated instance with its own larger timeout budget, separate from Coach\'s', () => {
+      const { gemini, generatorGemini } = app.locals;
+      expect(generatorGemini).toBeDefined();
+      expect(generatorGemini).not.toBe(gemini);
+      expect(generatorGemini.timeoutMs).toBe(60000);
+      expect(generatorGemini.totalTimeoutMs).toBe(90000);
+      // Every caller always sets responseSchema, so gemini.js never continues these calls (see generateContent).
+      expect(generatorGemini.maxContinuations).toBe(0);
+      // Retry/call-count/output-token behaviour is reused from the shared LLM_* budget, unchanged.
+      expect(generatorGemini.maxRetries).toBe(gemini.maxRetries);
+      expect(generatorGemini.maxCallsPerRequest).toBe(gemini.maxCallsPerRequest);
+      expect(generatorGemini.maxOutputTokens).toBe(gemini.maxOutputTokens);
     });
   });
 
@@ -775,6 +822,18 @@ describe('My Library — /api/resources', () => {
     test('requires authentication', async () => {
       const res = await request(app).post('/api/resources/generate').send(validConfig);
       expect(res.status).toBe(401);
+    });
+
+    test('depends on its own Generator Gemini instance, not Coach\'s — 503 when only it is unavailable (gh issue #56)', async () => {
+      const saved = app.locals.generatorGemini;
+      app.locals.generatorGemini = null;
+      try {
+        const res = await generate(teacherAToken, validConfig);
+        expect(res.status).toBe(503);
+        expect(res.body.error).toBe('AI features are unavailable right now.');
+      } finally {
+        app.locals.generatorGemini = saved;
+      }
     });
 
     test('valid request returns generated content and does NOT persist a resource', async () => {

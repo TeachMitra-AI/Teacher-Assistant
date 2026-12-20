@@ -142,8 +142,8 @@ const GEMINI_KEY_AUTH_COOLDOWN_MS = parseIntEnv(process.env.GEMINI_KEY_AUTH_COOL
   name: 'GEMINI_KEY_AUTH_COOLDOWN_MS', defaultValue: 3600000, min: 60000, max: 86400000,
 });
 
-// One pool shared by all four GeminiService instances (coach, router, attachments, slides), since they draw on the same
-// Google quota and a key rate-limited on one must be skipped by the others.
+// One pool shared by all five GeminiService instances (coach, router, attachments, slides, generator), since they draw
+// on the same Google quota and a key rate-limited on one must be skipped by the others.
 const geminiKeyPool = new GeminiKeyPool(GEMINI_API_KEYS, {
   resetHourIst: GEMINI_KEY_RESET_HOUR_IST,
   resetMinuteIst: GEMINI_KEY_RESET_MINUTE_IST,
@@ -164,7 +164,8 @@ const gemini = new GeminiService({
 });
 
 // Routing model. A second GeminiService instance rather than a modified one: gemini.js takes every tunable per
-// instance, so routing needs no change to the service Coach, AI Assist and the Generator share.
+// instance, so routing needs no change to the service Coach alone uses (AI Assist's assessment actions and the
+// Generator moved to their own instance below, generatorGemini, for the same reason Slides did).
 // Coaching gets 30s per call and 60s overall, which is wrong for a routing decision in front of a text box. Routing
 // gets ~3.5s per call and a 5s deadline, and exceeding it yields a passthrough, not an error.
 const ASSISTANT_GEMINI_ENDPOINT =
@@ -303,6 +304,28 @@ const slidesGemini = new GeminiService({
 // Per-user daily deck budget (D13), the same generic counter and per-process trade-offs as attachmentBudget.
 const slidesBudget = createBudgetCounter({ limit: readSlidesFlags(process.env).dailyBudgetPerUser });
 
+// Assessment Generator (Quiz/Worksheet) + its assist actions: a fifth GeminiService instance, for the same reason as
+// Slides — generating a full structured-JSON quiz/worksheet is a bigger, slower call than a Coach reply, and was
+// timing out consistently on the shared Coach budget (gh issue #56). Same endpoint as Coach (no multimodal need, so
+// no separate endpoint override). Zero continuations: every caller sets responseSchema, which gemini.js never continues.
+const GENERATOR_LLM_TIMEOUT_MS = parseIntEnv(process.env.GENERATOR_LLM_TIMEOUT_MS, {
+  name: 'GENERATOR_LLM_TIMEOUT_MS', defaultValue: 60000, min: 1000, max: 120000,
+});
+const GENERATOR_LLM_TOTAL_TIMEOUT_MS = parseIntEnv(process.env.GENERATOR_LLM_TOTAL_TIMEOUT_MS, {
+  name: 'GENERATOR_LLM_TOTAL_TIMEOUT_MS', defaultValue: 90000, min: 5000, max: 180000,
+});
+
+const generatorGemini = new GeminiService({
+  keyPool: geminiKeyPool,
+  endpoint: GEMINI_ENDPOINT,
+  timeoutMs: GENERATOR_LLM_TIMEOUT_MS,
+  totalTimeoutMs: GENERATOR_LLM_TOTAL_TIMEOUT_MS,
+  maxRetries: LLM_MAX_RETRIES,
+  maxCallsPerRequest: LLM_MAX_CALLS_PER_REQUEST,
+  maxContinuations: 0,
+  maxOutputTokens: LLM_MAX_OUTPUT_TOKENS,
+});
+
 // AI Learning Representation: the same generic counter and the same per-process trade-offs (see assistant/budget.js).
 const learningRepresentationFlagsAtBoot = readLearningRepresentationFlags(process.env);
 const learningRepresentationBudget = createBudgetCounter({
@@ -338,6 +361,8 @@ app.locals.attachmentBudget = attachmentBudget;
 // Teaching Slides, read by routes/resources.js as req.app.locals.slidesGemini / .slidesBudget (injected so tests can stub them).
 app.locals.slidesGemini = slidesGemini;
 app.locals.slidesBudget = slidesBudget;
+// Assessment Generator + assist actions, read by routes/resources.js as req.app.locals.generatorGemini.
+app.locals.generatorGemini = generatorGemini;
 // Read by routes/learningRepresentation.js as req.app.locals.learningRepresentationBudget. It uses the existing
 // gemini / geminiFast locals (no third instance); see the route for why.
 app.locals.learningRepresentationBudget = learningRepresentationBudget;
