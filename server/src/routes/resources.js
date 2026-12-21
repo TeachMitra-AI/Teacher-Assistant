@@ -549,6 +549,7 @@ function renderAssessmentBody(doc, answerKeyHeading) {
 // Resource.structured (examMeta and the generator config) is never touched here, so a configured letterhead
 // can't be overwritten by an AI action.
 const ASSESSMENT_ACTIONS = ['make_easier', 'make_harder', 'more_questions', 'simplify_wording'];
+// Ceiling for "more_questions"' batch size; handleAssessmentAction shrinks it to fit under MAX_QUESTIONS.
 const MORE_QUESTIONS_COUNT = 5;
 
 // Extra attempts when sanitizeAssessmentDocument (lib/latexGuard.js) finds LaTeX it can't repair. Only this failure
@@ -674,23 +675,32 @@ const ASSESSMENT_ACTION_INSTRUCTIONS = {
   make_easier: 'Make this quiz/worksheet EASIER while keeping the same topic, the same number of questions, and the same question TYPE at each position (never change a question from one type to another). Simplify the wording and options, and use more familiar vocabulary and clearer examples. Options may be reworded, so the correct option MAY move to a different index — but every question must still have exactly one clearly correct answer.',
   make_harder: 'Make this quiz/worksheet HARDER while keeping the same topic, the same number of questions, and the same question TYPE at each position (never change a question from one type to another). Increase the challenge with deeper reasoning, trickier distractors, and more precise wording. Options may be reworded, so the correct option MAY move to a different index — but every question must still have exactly one clearly correct answer.',
   simplify_wording: 'Rewrite ONLY the wording of the instructions, questions, and options to be clearer and simpler — do NOT change the number of questions or the question TYPE at each position. For "mcq" questions, "correctOptionIndex" MUST stay IDENTICAL to the original (keep the correct option at the same position — only reword its text). For "true_false" and "short_answer" questions, "correctAnswer" MUST stay the same.',
-  more_questions: `Write exactly ${MORE_QUESTIONS_COUNT} NEW questions that continue this quiz/worksheet in the same style, topic, and difficulty as the existing questions provided below. Do NOT repeat, rephrase, or reference any existing question — every one of the ${MORE_QUESTIONS_COUNT} must be new.`,
 };
 
+// more_questions' batch size varies with remaining capacity (see handleAssessmentAction), so its instruction text
+// is built from the actual count rather than looked up from ASSESSMENT_ACTION_INSTRUCTIONS.
+function moreQuestionsInstruction(count) {
+  return `Write exactly ${count} NEW questions that continue this quiz/worksheet in the same style, topic, and difficulty as the existing questions provided below. Do NOT repeat, rephrase, or reference any existing question — every one of the ${count} must be new.`;
+}
+
 /** Builds the structured (JSON) prompt for one of the four assessment AI-assist actions. */
-function buildAssessmentActionPrompt(action, resource, doc) {
+function buildAssessmentActionPrompt(action, resource, doc, moreQuestionsCount) {
   // Structured variant — "mcq" / "True" / "False" are contract values the
   // validator checks by exact string, so they must NOT be translated.
   const languageLine = `- ${languageDirective(resource.language || 'en', { structured: true })}\n`;
   const existingJson = JSON.stringify({ instructions: doc.instructions, questions: doc.questions });
 
   const countRule = action === 'more_questions'
-    ? `- Return ONLY the ${MORE_QUESTIONS_COUNT} new questions in "questions" — do NOT include the existing ones shown below. Set "instructions" to the exact same instructions text shown below, unchanged.`
+    ? `- Return ONLY the ${moreQuestionsCount} new questions in "questions" — do NOT include the existing ones shown below. Set "instructions" to the exact same instructions text shown below, unchanged.`
     : `- Return ALL ${doc.questions.length} questions in "questions", in the same order, including any you didn't need to change.`;
+
+  const actionInstructionText = action === 'more_questions'
+    ? moreQuestionsInstruction(moreQuestionsCount)
+    : ASSESSMENT_ACTION_INSTRUCTIONS[action];
 
   const systemInstruction = `You are an expert Indian government school teacher revising an existing quiz/worksheet.
 
-YOUR TASK: ${ASSESSMENT_ACTION_INSTRUCTIONS[action]}
+YOUR TASK: ${actionInstructionText}
 
 Return ONLY the question content as structured data — the same JSON shape used for generating a new quiz/worksheet: "instructions" (string) and "questions" (array). Do NOT return a title, headings, or Markdown — the application builds the printed page itself.
 
@@ -713,10 +723,10 @@ The current instructions and questions are provided next as delimited JSON (trip
  * simplify_wording that answers didn't change).
  * @returns {string|null} an error message, or null if the response satisfies the action's contract.
  */
-function checkAssessmentActionResult(action, existingQuestions, responseQuestions) {
+function checkAssessmentActionResult(action, existingQuestions, responseQuestions, moreQuestionsCount) {
   if (action === 'more_questions') {
-    if (responseQuestions.length !== MORE_QUESTIONS_COUNT) {
-      return `Expected exactly ${MORE_QUESTIONS_COUNT} new questions, got ${responseQuestions.length}.`;
+    if (responseQuestions.length !== moreQuestionsCount) {
+      return `Expected exactly ${moreQuestionsCount} new questions, got ${responseQuestions.length}.`;
     }
     const existingTypes = new Set(existingQuestions.map((q) => q.type));
     if (existingTypes.size === 1) {
@@ -1129,17 +1139,25 @@ async function handleAssessmentAction(gemini, resource, action, requestId) {
   }
   doc = docSanitized.doc;
 
-  if (action === 'more_questions' && doc.questions.length + MORE_QUESTIONS_COUNT > MAX_QUESTIONS) {
-    return {
-      status: 400,
-      body: {
-        error: `This assessment already has ${doc.questions.length} questions; adding ${MORE_QUESTIONS_COUNT} more would exceed the maximum of ${MAX_QUESTIONS}.`,
-        requestId,
-      },
-    };
+  // "Generate more questions" adds as many as fit under MAX_QUESTIONS, up to MORE_QUESTIONS_COUNT, instead of
+  // failing outright whenever the full batch wouldn't fit.
+  let moreQuestionsCount;
+  if (action === 'more_questions') {
+    const remainingCapacity = MAX_QUESTIONS - doc.questions.length;
+    if (remainingCapacity <= 0) {
+      return {
+        status: 400,
+        body: {
+          error: `This assessment already has the maximum of ${MAX_QUESTIONS} questions.`,
+          code: 'MAX_QUESTIONS_REACHED',
+          requestId,
+        },
+      };
+    }
+    moreQuestionsCount = Math.min(MORE_QUESTIONS_COUNT, remainingCapacity);
   }
 
-  const { systemInstruction, userText, responseSchema } = buildAssessmentActionPrompt(action, resource, doc);
+  const { systemInstruction, userText, responseSchema } = buildAssessmentActionPrompt(action, resource, doc, moreQuestionsCount);
 
   let responseParsed;
   for (let attempt = 1; ; attempt += 1) {
@@ -1183,7 +1201,7 @@ async function handleAssessmentAction(gemini, resource, action, requestId) {
     break;
   }
 
-  const structureError = checkAssessmentActionResult(action, doc.questions, responseParsed.data.questions);
+  const structureError = checkAssessmentActionResult(action, doc.questions, responseParsed.data.questions, moreQuestionsCount);
   if (structureError) {
     console.warn('[resources.ai-action] AI response did not match the action contract', { requestId, action, structureError });
     return { status: 502, body: { error: 'The suggested revision did not match your request. Please try again.', code: 'INVALID_AI_RESPONSE', requestId } };
