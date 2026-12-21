@@ -575,19 +575,45 @@ describe('My Library — /api/resources', () => {
       expect(res.body.code).toBe('INVALID_AI_RESPONSE');
     });
 
-    test('more_questions: refuses to exceed the 30-question maximum without calling Gemini', async () => {
-      const manyQuestions = Array.from({ length: 28 }, (_, i) => `${i + 1}. Q${i + 1}?\n`).join('\n');
+    test('more_questions: refuses to add any more once the 30-question maximum is reached, without calling Gemini', async () => {
+      const manyQuestions = Array.from({ length: 30 }, (_, i) => `${i + 1}. Q${i + 1}?\n`).join('\n');
       const content = [
         '# Big Quiz', '', '**Grade:** Class 6-8', '**Subject:** Science', '**Topic:** X', '**Difficulty:** medium', '',
         '## Instructions', '', 'Go.', '', '## Questions', '', manyQuestions,
-        '## Answer Key', '', ...Array.from({ length: 28 }, (_, i) => `${i + 1}. Answer${i + 1}`),
+        '## Answer Key', '', ...Array.from({ length: 30 }, (_, i) => `${i + 1}. Answer${i + 1}`),
       ].join('\n');
       const resource = await createQuiz(teacherAToken, content);
       const { mock } = mockGeminiFetch([geminiSuccess('should never be called')]);
 
       const res = await runAction(teacherAToken, resource.id, { action: 'more_questions' });
       expect(res.status).toBe(400);
+      expect(res.body.code).toBe('MAX_QUESTIONS_REACHED');
       expect(mock).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      { existing: 29, remaining: 1 },
+      { existing: 28, remaining: 2 },
+      { existing: 27, remaining: 3 }, // issue #55's example: 27 existing -> add exactly 3, final total 30
+    ])('more_questions: adds exactly $remaining question(s) when only $remaining slot(s) remain under the maximum', async ({ existing, remaining }) => {
+      const manyQuestions = Array.from({ length: existing }, (_, i) => `${i + 1}. Q${i + 1}?\n`).join('\n');
+      const content = [
+        '# Big Quiz', '', '**Grade:** Class 6-8', '**Subject:** Science', '**Topic:** X', '**Difficulty:** medium', '',
+        '## Instructions', '', 'Go.', '', '## Questions', '', manyQuestions,
+        '## Answer Key', '', ...Array.from({ length: existing }, (_, i) => `${i + 1}. Answer${i + 1}`),
+      ].join('\n');
+      const resource = await createQuiz(teacherAToken, content);
+      const newOnes = Array.from({ length: remaining }, (_, i) => shortAnswer(`New Q${i + 1}?`, `NewAnswer${i + 1}`));
+      const { mock } = mockGeminiFetch([geminiSuccess(JSON.stringify({ instructions: 'Go.', questions: newOnes }))]);
+
+      const res = await runAction(teacherAToken, resource.id, { action: 'more_questions' });
+      expect(res.status).toBe(200);
+      expect(mock).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < remaining; i++) {
+        expect(res.body.suggestion).toContain(`${existing + i + 1}. New Q${i + 1}?`);
+      }
+      const qMatches = [...res.body.suggestion.matchAll(/^(\d+)\.\s/gm)];
+      expect(qMatches).toHaveLength((existing + remaining) * 2); // N questions + N answer-key lines, final total always 30
     });
 
     test('rejects a make_harder response with a mismatched question count', async () => {
